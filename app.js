@@ -165,6 +165,121 @@
     return all.map(({ id, label }) => `<button class="category-pill" type="button" data-action="filter-category" data-category="${id}" aria-pressed="${active === id}">${label}</button>`).join('');
   }
 
+  // Normaliza un menú o ensalada (datos antiguos, importados o nuevos) a la forma actual.
+  function normalizeMenu({ category, ...menu }) {
+    const kind = menu.kind === 'ensalada' ? 'ensalada' : 'plato';
+    const source = Array.isArray(menu.categories) ? menu.categories : [category];
+    const categories = [...new Set(source.filter((id) => CATEGORIES.some((item) => item.id === id)))];
+    return {
+      ...menu,
+      kind,
+      categories: kind === 'ensalada' ? [] : categories.length ? categories : ['almuerzo'],
+      allSalads: Boolean(menu.allSalads),
+      saladIds: Array.isArray(menu.saladIds) ? menu.saladIds : [],
+      optionalIngredients: Array.isArray(menu.optionalIngredients) ? menu.optionalIngredients : [],
+      ingredients: menu.ingredients ?? [],
+      media: menu.media ?? [],
+      recipe: menu.recipe ?? '',
+    };
+  }
+
+  // ---- Compartir e importar ----
+  const SHARE_FORMAT = 'mesalista-share';
+
+  const slugify = (value) => String(value).toLocaleLowerCase('es-CO').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'menu';
+
+  function blobToDataURL(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  async function dataURLToBlob(dataUrl) {
+    const response = await fetch(dataUrl);
+    return response.blob();
+  }
+
+  async function serializeItems(items) {
+    const out = [];
+    for (const item of items) {
+      const media = [];
+      for (const file of item.media ?? []) {
+        media.push({ id: file.id, name: file.name, type: file.type, size: file.size, data: await blobToDataURL(file.blob) });
+      }
+      out.push({ ...item, media });
+    }
+    return { format: SHARE_FORMAT, version: 1, exportedAt: new Date().toISOString(), items: out };
+  }
+
+  // Un menú viaja con las ensaladas que combina, para que el destinatario las reciba juntas.
+  function itemsForShare(item) {
+    if (isSalad(item)) return [item];
+    const salads = item.allSalads ? ensaladas() : ensaladas().filter((salad) => item.saladIds?.includes(salad.id));
+    return [item, ...salads];
+  }
+
+  async function exportItems(items, fileName) {
+    try {
+      const payload = await serializeItems(items);
+      const file = new File([JSON.stringify(payload)], fileName, { type: 'application/json' });
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'MesaLista' });
+        return;
+      }
+      const url = URL.createObjectURL(file);
+      const link = Object.assign(document.createElement('a'), { href: url, download: fileName });
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('Archivo descargado');
+    } catch (error) {
+      if (error?.name === 'AbortError') return;
+      console.error('No se pudo exportar MesaLista:', error);
+      showToast('No se pudo exportar. Intenta de nuevo.');
+    }
+  }
+
+  async function importFile(file) {
+    let payload;
+    try {
+      payload = JSON.parse(await file.text());
+    } catch {
+      return showToast('Ese archivo no es de MesaLista.');
+    }
+    if (payload?.format !== SHARE_FORMAT || !Array.isArray(payload.items)) return showToast('Ese archivo no es de MesaLista.');
+
+    const existingIds = new Set(state.menus.map((item) => item.id));
+    // Primero las ensaladas, para que los menús que las combinan encuentren sus referencias.
+    const incoming = payload.items.filter((raw) => raw?.name).sort((a, b) => Number(b.kind === 'ensalada') - Number(a.kind === 'ensalada'));
+    let added = 0;
+    let skipped = 0;
+    for (const raw of incoming) {
+      const id = raw.id ?? newId();
+      if (existingIds.has(id)) {
+        skipped += 1;
+        continue;
+      }
+      const media = [];
+      for (const item of raw.media ?? []) {
+        media.push({ id: item.id ?? newId(), name: item.name, type: item.type, size: item.size, blob: await dataURLToBlob(item.data) });
+      }
+      state.menus.push(normalizeMenu({ ...raw, id, media }));
+      existingIds.add(id);
+      added += 1;
+    }
+    // Quita referencias a ensaladas que no llegaron en el archivo.
+    const salads = new Set(ensaladas().map((item) => item.id));
+    for (const menu of state.menus) menu.saladIds = (menu.saladIds ?? []).filter((saladId) => salads.has(saladId));
+
+    if (!added) return showToast('Ya tienes estos menús en tu colección.');
+    await persistAndToast(`${added} ${added === 1 ? 'agregado' : 'agregados'}${skipped ? `, ${skipped} ya estaban` : ''}`);
+    renderApp();
+  }
+
   function segment(view, label) {
     return `<button class="segment" type="button" data-action="set-view" data-view="${view}" aria-pressed="${menuView === view}">${label}</button>`;
   }
@@ -275,7 +390,7 @@
   function renderMenus() {
     return `<div class="page-shell">
       <div class="page-heading"><div><p class="eyebrow">Tus favoritos de siempre</p><h1>${menuView === 'ensaladas' ? 'Ensaladas' : 'Mis menús'}</h1><p>${menuView === 'ensaladas' ? (ensaladas().length ? `${ensaladas().length} ${ensaladas().length === 1 ? 'ensalada guardada' : 'ensaladas guardadas'}, lista para combinar con tus menús.` : 'Crea ensaladas para combinarlas con tus menús.') : (platos().length ? `${platos().length} ${platos().length === 1 ? 'idea guardada' : 'ideas guardadas'}, listas para volver a la mesa.` : 'Arma tu colección personal de recetas.')}</p></div>
-        <div class="page-actions"><button class="button button-soft" type="button" data-action="open-random">✦ Ruleta</button><button class="button button-primary" type="button" data-action="new-menu" data-kind="${menuView === 'ensaladas' ? 'ensalada' : 'plato'}">＋ ${menuView === 'ensaladas' ? 'Nueva ensalada' : 'Nuevo menú'}</button></div>
+        <div class="page-actions"><button class="button button-soft" type="button" data-action="open-random">✦ Ruleta</button><label class="button button-quiet file-button">Importar<input type="file" id="import-file" accept="application/json,.json" hidden></label><button class="button button-quiet" type="button" data-action="export-all">Exportar</button><button class="button button-primary" type="button" data-action="new-menu" data-kind="${menuView === 'ensaladas' ? 'ensalada' : 'plato'}">＋ ${menuView === 'ensaladas' ? 'Nueva ensalada' : 'Nuevo menú'}</button></div>
       </div>
       <div class="segmented" role="group" aria-label="Qué quieres ver">${segment('menus', 'Menús')}${segment('ensaladas', 'Ensaladas')}</div>
       <search class="search-row"><div class="search-wrap"><label for="menu-search">Buscar un menú o ingrediente</label><input class="search-field" type="search" id="menu-search" name="q" value="${escapeHTML(menuSearch)}" placeholder="Ej. arepas, tomate…" autocomplete="off"></div></search>
@@ -285,10 +400,13 @@
     </div>`;
   }
 
+  // Solo los ingredientes obligatorios cuentan para faltantes y para "lo tienes todo".
   function getFit(menu) {
     const available = new Set(state.pantry ?? []);
-    const matching = (menu.ingredients ?? []).filter((ingredient) => available.has(ingredientKey(ingredient)));
-    return { matching, missing: (menu.ingredients ?? []).filter((ingredient) => !available.has(ingredientKey(ingredient))), total: menu.ingredients?.length ?? 0 };
+    const optional = new Set((menu.optionalIngredients ?? []).map(ingredientKey));
+    const required = (menu.ingredients ?? []).filter((ingredient) => !optional.has(ingredientKey(ingredient)));
+    const matching = required.filter((ingredient) => available.has(ingredientKey(ingredient)));
+    return { matching, missing: required.filter((ingredient) => !available.has(ingredientKey(ingredient))), total: required.length };
   }
 
   function renderSuggestions() {
@@ -369,7 +487,7 @@
         <div class="field"><label class="field-label" for="menu-name">Nombre de ${salad ? 'la ensalada' : 'el menú'} <span aria-hidden="true">*</span></label><input id="menu-name" name="name" type="text" maxlength="80" value="${escapeHTML(menu?.name ?? '')}" placeholder="${salad ? 'Ej. Ensalada de tomate' : 'Ej. Arepas con queso'}" required autofocus></div>
         ${salad ? '' : `<fieldset class="field"><legend class="field-label">¿Para qué momentos sirve?</legend><div class="check-grid">${CATEGORIES.map((item) => `<label class="check-chip"><input type="checkbox" name="categories" value="${item.id}" ${(menu?.categories ?? ['almuerzo']).includes(item.id) ? 'checked' : ''}><span>${item.label}</span></label>`).join('')}</div><p class="field-help">Puedes marcar varios: un plato puede servir para desayuno y almuerzo.</p></fieldset>`}
         ${salad ? '' : saladPicker(menu)}
-        <div class="field"><label class="field-label" for="menu-ingredients">Ingredientes</label><textarea id="menu-ingredients" name="ingredients" placeholder="Un ingrediente por línea&#10;Ej. tomate&#10;cebolla&#10;queso" spellcheck="true">${escapeHTML((menu?.ingredients ?? []).join('\n'))}</textarea><p class="field-help">Escríbelos sin cantidades, uno por línea o separados por comas.</p></div>
+        <div class="field"><label class="field-label" for="menu-ingredients">Ingredientes</label><textarea id="menu-ingredients" name="ingredients" placeholder="Un ingrediente por línea&#10;Ej. tomate&#10;cebolla&#10;queso" spellcheck="true">${escapeHTML(ingredientLines(menu))}</textarea><p class="field-help">Escríbelos sin cantidades, uno por línea o separados por comas. Si alguno es opcional, agrega <strong>(opcional)</strong> al final.</p></div>
         <div class="field"><label class="field-label" for="menu-recipe">Receta o notas <span class="muted">(opcional)</span></label><textarea id="menu-recipe" class="recipe-field" name="recipe" maxlength="5000" placeholder="¿Cómo lo preparas? Puedes escribirlo a tu manera…" spellcheck="true">${escapeHTML(menu?.recipe ?? '')}</textarea></div>
         <div class="field"><label class="field-label" for="menu-media">Fotos o videos <span class="muted">(opcional)</span></label><input id="menu-media" name="media" type="file" accept="image/*,video/*" multiple aria-describedby="media-help"><p class="field-help" id="media-help">Elige uno o varios archivos de la galería. Se guardan solo en este teléfono.</p><ul class="media-pending" id="media-pending"></ul>${menu?.media?.length ? `<div><p class="field-label">Archivos guardados</p><ul class="media-existing-list" id="media-existing">${renderExistingMedia(menu)}</ul></div>` : ''}</div>
         <div class="form-actions"><button class="button button-quiet" type="button" data-action="close-menu">Cancelar</button><button class="button button-primary" type="submit">${menu ? 'Guardar cambios' : 'Guardar menú'}</button></div>
@@ -402,11 +520,11 @@
       <div class="dialog-close-row"><button class="icon-button" type="button" data-action="close-detail" aria-label="Cerrar detalle">×</button></div>
       <p class="eyebrow">${isSalad(menu) ? 'Ensalada' : escapeHTML((menu.categories ?? []).map(categoryLabel).join(' · '))}</p><h2 id="detail-dialog-title" class="detail-title">${escapeHTML(menu.name)}</h2>
       <div class="detail-meta"><span class="detail-stat">★ Preparado ${Number(menu.timesPrepared) || 0} ${Number(menu.timesPrepared) === 1 ? 'vez' : 'veces'}</span>${menu.lastPrepared ? `<span class="detail-stat">Última vez: ${escapeHTML(formatDate(dateFromKey(menu.lastPrepared), { day: 'numeric', month: 'short', year: 'numeric' }))}</span>` : ''}<span class="detail-stat">${menu.ingredients?.length ?? 0} ingredientes</span></div>
-      <section class="detail-section"><h3>Lo que necesitas</h3>${menu.ingredients?.length ? `<ul class="detail-ingredients">${menu.ingredients.map((ingredient) => `<li>${escapeHTML(ingredient)}<button class="ingredient-add" type="button" data-action="add-one-shopping" data-ingredient="${escapeHTML(ingredient)}" aria-label="Agregar ${escapeHTML(ingredient)} a compras">＋</button></li>`).join('')}</ul>` : '<p class="muted small-text">Todavía no has añadido ingredientes.</p>'}<p class="field-help">${fit.missing.length ? `En tu despensa tienes ${fit.matching.length} de ${fit.total}. Te falta: ${escapeHTML(fit.missing.join(', '))}.` : fit.total ? '¡Tienes todo lo necesario en tu despensa!' : 'Marca tus ingredientes en la despensa para ver coincidencias.'}</p></section>
+      <section class="detail-section"><h3>Lo que necesitas</h3>${menu.ingredients?.length ? `<ul class="detail-ingredients">${menu.ingredients.map((ingredient) => `<li>${escapeHTML(ingredient)}${(menu.optionalIngredients ?? []).includes(ingredient) ? ' <span class="optional-tag">opcional</span>' : ''}<button class="ingredient-add" type="button" data-action="add-one-shopping" data-ingredient="${escapeHTML(ingredient)}" aria-label="Agregar ${escapeHTML(ingredient)} a compras">＋</button></li>`).join('')}</ul>` : '<p class="muted small-text">Todavía no has añadido ingredientes.</p>'}<p class="field-help">${fit.missing.length ? `En tu despensa tienes ${fit.matching.length} de ${fit.total}. Te falta: ${escapeHTML(fit.missing.join(', '))}.` : fit.total ? '¡Tienes todo lo necesario en tu despensa!' : 'Marca tus ingredientes en la despensa para ver coincidencias.'}</p></section>
       ${isSalad(menu) ? '' : saladsSection(menu)}
       ${menu.recipe?.trim() ?`<section class="detail-section"><h3>Preparación</h3><p class="recipe-copy">${escapeHTML(menu.recipe)}</p></section>` : ''}
       ${media ? `<section class="detail-section"><h3>Fotos y videos</h3><div class="media-gallery">${media}</div></section>` : ''}
-      <div class="detail-actions"><button class="button button-lime" type="button" data-action="mark-prepared" data-id="${escapeHTML(menu.id)}">✓ Ya lo preparé</button>${fit.missing.length ? `<button class="button button-soft" type="button" data-action="add-missing" data-id="${escapeHTML(menu.id)}">＋ Añadir faltantes a compras</button>` : ''}<button class="button button-quiet" type="button" data-action="edit-menu" data-id="${escapeHTML(menu.id)}">Editar</button><button class="button button-danger" type="button" data-action="delete-menu" data-id="${escapeHTML(menu.id)}">Eliminar</button></div>
+      <div class="detail-actions"><button class="button button-lime" type="button" data-action="mark-prepared" data-id="${escapeHTML(menu.id)}">✓ Ya lo preparé</button><button class="button button-soft" type="button" data-action="share-menu" data-id="${escapeHTML(menu.id)}">↗ Compartir</button>${fit.missing.length ? `<button class="button button-soft" type="button" data-action="add-missing" data-id="${escapeHTML(menu.id)}">＋ Añadir faltantes a compras</button>` : ''}<button class="button button-quiet" type="button" data-action="edit-menu" data-id="${escapeHTML(menu.id)}">Editar</button><button class="button button-danger" type="button" data-action="delete-menu" data-id="${escapeHTML(menu.id)}">Eliminar</button></div>
     </div>`;
     detailDialog.showModal();
   }
@@ -502,6 +620,11 @@
       pendingMedia.splice(Number(button.dataset.index), 1);
       renderPendingMedia();
     }
+    if (action === 'share-menu') {
+      const menu = state.menus.find((item) => item.id === id);
+      if (menu) exportItems(itemsForShare(menu), `mesalista-${slugify(menu.name)}.json`);
+    }
+    if (action === 'export-all') exportItems(state.menus, `mesalista-respaldo-${dateKey(new Date())}.json`);
     if (action === 'mark-prepared') {
       const menu = state.menus.find((item) => item.id === id);
       if (menu) {
@@ -649,6 +772,11 @@
       await persistAndToast(null);
       updateShoppingRegions();
     }
+    if (target.id === 'import-file') {
+      const file = target.files?.[0];
+      target.value = '';
+      if (file) await importFile(file);
+    }
     if (target.id === 'menu-media') {
       const picked = [...(target.files ?? [])].filter((file) => file.type.startsWith('image/') || file.type.startsWith('video/'));
       pendingMedia.push(...picked);
@@ -657,15 +785,25 @@
     }
   }
 
+  // Escribe "(opcional)" al final de un ingrediente para marcarlo como opcional.
+  const OPTIONAL_MARK = /\s*\((?:opcional|opc\.?)\)\s*$/i;
+
   function parseIngredients(value) {
     const unique = new Map();
+    const optional = new Set();
     for (const raw of value.split(/[\n,;]/)) {
-      const name = raw.trim().replace(/\s+/g, ' ');
+      const isOptional = OPTIONAL_MARK.test(raw);
+      const name = raw.replace(OPTIONAL_MARK, '').trim().replace(/\s+/g, ' ');
       const key = ingredientKey(name);
-      if (key && !unique.has(key)) unique.set(key, name);
+      if (!key || unique.has(key)) continue;
+      unique.set(key, name);
+      if (isOptional) optional.add(name);
     }
-    return [...unique.values()];
+    const ingredients = [...unique.values()];
+    return { ingredients, optionalIngredients: ingredients.filter((name) => optional.has(name)) };
   }
+
+  const ingredientLines = (menu) => (menu?.ingredients ?? []).map((name) => ((menu.optionalIngredients ?? []).includes(name) ? `${name} (opcional)` : name)).join('\n');
 
   async function submitMenuForm(form) {
     const data = new FormData(form);
@@ -680,7 +818,7 @@
       categories: form.dataset.kind === 'ensalada' ? [] : data.getAll('categories').map(String).filter((id) => CATEGORIES.some((item) => item.id === id)),
       allSalads: form.dataset.kind !== 'ensalada' && data.get('allSalads') === 'on',
       saladIds: form.dataset.kind === 'ensalada' ? [] : data.getAll('saladIds').map(String),
-      ingredients: parseIngredients(String(data.get('ingredients') ?? '')),
+      ...parseIngredients(String(data.get('ingredients') ?? '')),
       recipe: String(data.get('recipe') ?? '').trim(),
       media: [...existingMedia, ...addedMedia],
       timesPrepared: Number(oldMenu?.timesPrepared) || 0,
@@ -800,21 +938,7 @@
     state.weeklyMenuCount = Math.max(1, Math.min(7, Number(state.weeklyMenuCount) || 1));
     state.pantry ??= [];
     state.shopping ??= [];
-    state.menus = state.menus.map(({ category, ...menu }) => {
-      const kind = menu.kind === 'ensalada' ? 'ensalada' : 'plato';
-      const source = Array.isArray(menu.categories) ? menu.categories : [category];
-      const categories = [...new Set(source.filter((id) => CATEGORIES.some((item) => item.id === id)))];
-      return {
-        ...menu,
-        kind,
-        categories: kind === 'ensalada' ? [] : categories.length ? categories : ['almuerzo'],
-        allSalads: Boolean(menu.allSalads),
-        saladIds: Array.isArray(menu.saladIds) ? menu.saladIds : [],
-        ingredients: menu.ingredients ?? [],
-        media: menu.media ?? [],
-        recipe: menu.recipe ?? '',
-      };
-    });
+    state.menus = state.menus.map(normalizeMenu);
     renderApp();
   }).catch((error) => {
     console.error('No se pudo iniciar MesaLista:', error);

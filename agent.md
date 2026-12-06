@@ -30,7 +30,9 @@ Este archivo es la memoria compartida entre chats. Léelo completo antes de hace
 
 - **Probar en navegador y en iPhone** las funciones de ensaladas y momentos múltiples.
 - **Aviso de instalación para iOS:** Safari no permite un aviso automático. Propuesta: banner propio en Safari de iPhone con los pasos *Compartir → Añadir a pantalla de inicio*, con opción de cerrarlo.
-- **Respaldo y exportación de datos:** no existe. Propuesta: exportar e importar un JSON con menús, ensaladas, plan y despensa.
+- **Compartir e importar (opción 1 de compartir):** implementado en `app.js` como archivos `mesalista-share` (JSON con fotos en base64). Pendiente: probar en navegador e iPhone. Limitaciones: no incluye plan, despensa ni compras; si un menú ya existe (mismo id), se omite y no se actualiza.
+- **Respaldo completo:** el botón Exportar de Menús guarda menús y ensaladas, pero no plan ni despensa. Falta incluirlos.
+- **Compartir con sincronización en vivo (opción 3):** no implementado. Requeriría Supabase u otro backend.
 - **Sincronización entre dispositivos:** no implementada (requeriría Supabase o similar).
 - **Privacidad del repo:** el repo es público. Cloudflare Pages permite repos privados si se quiere cambiar.
 
@@ -53,4 +55,6 @@ Este archivo es la memoria compartida entre chats. Léelo completo antes de hace
 - Se implementaron ensaladas separadas, momentos múltiples y la opción de sumar ensalada en la ruleta. Service worker actualizado a `mesalista-shell-v2`. README actualizado.
 - Se creó este archivo (`agent.md`) y `CLAUDE.md` para mantener el contexto entre chats.
 - Se agregó aviso de actualización: el service worker ya no activa la versión nueva sola (`skipWaiting` removido). Al detectar una versión en espera, la app muestra el banner "Hay una versión nueva" con *Actualizar*, que activa la versión y recarga. Se revisa si hay actualización al volver a la app. Service worker en `mesalista-shell-v3`. Pendiente de subir a GitHub.
+- Se implementó compartir e importar menús y ensaladas (archivo JSON, botón *Compartir* en el detalle, *Exportar* e *Importar* en Menús). Al compartir un menú viajan también sus ensaladas. Service worker en `mesalista-shell-v4`. Sin probar en navegador ni commit.
+- Se agregaron ingredientes opcionales a menús y ensaladas. Se escriben con "(opcional)" al final en el formulario. Se guardan en `optionalIngredients` (subconjunto de `ingredients`). Solo los obligatorios cuentan para faltantes, para "lo tienes todo" y para "añadir faltantes a compras". Service worker en `mesalista-shell-v5`. Sin probar en navegador ni commit.
 - Nota para la primera actualización: los teléfonos con la v2 todavía no tienen el banner. La v3 se instala en espera y se activa al cerrar la app por completo; después, los avisos aparecen solos.
