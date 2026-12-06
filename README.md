@@ -31,13 +31,13 @@ Luego abre `http://localhost:8000`. También puedes usar la extensión Live Serv
 
 ## Publicar en GitHub Pages
 
-1. Crea el repositorio `Ebertlabs/MesaLista` como privado y sube el contenido de esta carpeta. El repositorio contiene el código de la app; no recibe recetas ni fotos.
+1. El repositorio público `Ebertlabs/MesaLista` ya está creado. Sube allí el contenido de esta carpeta. El repositorio contiene el código de la app; no recibe recetas ni fotos.
 2. En **Settings → Pages**, configura la publicación desde la rama principal y la carpeta raíz (`/`).
 3. En la configuración de Pages, agrega `mesalista.ebertlast.com` como dominio personalizado. El archivo `CNAME` ya usa ese subdominio.
 4. En Dongee, entra a **Dominios → Administrar DNS** (o a **Zone Editor** en cPanel) y crea un `CNAME`: nombre `mesalista`, destino `ebertlabs.github.io`. Deja el TTL predeterminado. Guarda y luego activa **Enforce HTTPS** en Pages cuando aparezca disponible.
 5. En el teléfono, visita `https://mesalista.ebertlast.com`. En Safari: **Compartir → Añadir a pantalla de inicio**. En Chrome: abre el menú y elige **Instalar aplicación** o **Añadir a pantalla de inicio**.
 
-GitHub Pages incluye repositorios privados solo en ciertos planes. Si Pages no está disponible para el repositorio privado de Ebertlabs, Cloudflare Pages admite repositorios privados y dominio personalizado; en ese caso se usa el destino DNS que indique el proyecto de Cloudflare.
+GitHub Pages permite publicar el repositorio público con un dominio personalizado. Si más adelante prefieres mantener el código privado, Cloudflare Pages admite repositorios privados; en ese caso se usa el destino DNS que indique el proyecto de Cloudflare.
 
 ## Alcance actual
 
