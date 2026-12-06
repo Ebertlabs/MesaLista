@@ -151,6 +151,15 @@
     return [...ingredients.entries()].map(([key, name]) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }));
   }
 
+  // Si una foto deja de cargar (iOS puede invalidar las URL temporales), se vuelve a crear desde el archivo guardado.
+  function findMediaById(id) {
+    for (const menu of state.menus) {
+      const media = menu.media?.find((item) => item.id === id);
+      if (media) return media;
+    }
+    return null;
+  }
+
   function getMediaUrl(media) {
     if (!mediaUrls.has(media.id)) mediaUrls.set(media.id, URL.createObjectURL(media.blob));
     return mediaUrls.get(media.id);
@@ -367,7 +376,7 @@
     const media = menu.media?.find((item) => item.type.startsWith('image/'));
     const prepared = Number(menu.timesPrepared) || 0;
     return `<article class="menu-card">
-      ${media ? `<img class="menu-card-image" src="${getMediaUrl(media)}" alt="" width="320" height="240" loading="lazy">` : '<div class="menu-card-image menu-card-placeholder" aria-hidden="true">◡</div>'}
+      ${media ? `<img class="menu-card-image" src="${getMediaUrl(media)}" data-media-id="${media.id}" alt="" width="320" height="240" loading="lazy">` : '<div class="menu-card-image menu-card-placeholder" aria-hidden="true">◡</div>'}
       <div class="menu-card-body"><div class="menu-card-top">${categoryTags(menu)}<span class="menu-rating" aria-label="Preparado ${prepared} ${prepared === 1 ? 'vez' : 'veces'}">★ ${prepared}</span></div>
         <h3><button class="menu-title-button" type="button" data-action="open-detail" data-id="${escapeHTML(menu.id)}">${escapeHTML(menu.name)}</button></h3><p class="menu-card-ingredients">${menu.ingredients?.length ? escapeHTML(menu.ingredients.slice(0, 4).join(' · ')) + (menu.ingredients.length > 4 ? '…' : '') : 'Aún sin ingredientes'}</p><div class="menu-card-foot"><span>${menu.ingredients?.length ?? 0} ingredientes</span><button class="menu-card-open" type="button" data-action="open-detail" data-id="${escapeHTML(menu.id)}">Ver menú <span class="menu-card-arrow" aria-hidden="true">↗</span></button></div>
       </div>
@@ -515,7 +524,7 @@
     const menu = state.menus.find((item) => item.id === menuId);
     if (!menu) return;
     const fit = getFit(menu);
-    const media = (menu.media ?? []).map((item) => `<div class="media-item">${item.type.startsWith('video/') ? `<video src="${getMediaUrl(item)}" controls playsinline preload="metadata" width="640" height="480" aria-label="Video: ${escapeHTML(item.name)}"></video>` : `<img src="${getMediaUrl(item)}" alt="Foto de ${escapeHTML(menu.name)}" width="640" height="480" loading="lazy">`}<p class="media-caption">${escapeHTML(item.name)}</p></div>`).join('');
+    const media = (menu.media ?? []).map((item) => `<div class="media-item">${item.type.startsWith('video/') ? `<video src="${getMediaUrl(item)}" data-media-id="${item.id}" controls playsinline preload="metadata" width="640" height="480" aria-label="Video: ${escapeHTML(item.name)}"></video>` : `<img src="${getMediaUrl(item)}" data-media-id="${item.id}" alt="Foto de ${escapeHTML(menu.name)}" width="640" height="480" loading="lazy">`}<p class="media-caption">${escapeHTML(item.name)}</p></div>`).join('');
     document.querySelector('#detail-dialog-content').innerHTML = `<div class="dialog-content">
       <div class="dialog-close-row"><button class="icon-button" type="button" data-action="close-detail" aria-label="Cerrar detalle">×</button></div>
       <p class="eyebrow">${isSalad(menu) ? 'Ensalada' : escapeHTML((menu.categories ?? []).map(categoryLabel).join(' · '))}</p><h2 id="detail-dialog-title" class="detail-title">${escapeHTML(menu.name)}</h2>
@@ -534,11 +543,19 @@
     return `<section class="detail-section"><h3>Ensaladas que combinan</h3>${salads.length ? `<ul class="detail-ingredients">${salads.map((salad) => `<li>${escapeHTML(salad.name)}<button class="ingredient-add" type="button" data-action="open-detail" data-id="${escapeHTML(salad.id)}" aria-label="Ver ${escapeHTML(salad.name)}">→</button></li>`).join('')}</ul>` : '<p class="muted small-text">Sin ensaladas asignadas.</p>'}${menu.allSalads ? '<p class="field-help">Combina con todas tus ensaladas.</p>' : ''}</section>`;
   }
 
+  // Foto del primer archivo de imagen del menú, para mostrarla al detenerse la ruleta.
+  function roulettePhoto(item) {
+    const media = item.media?.find((file) => file.type.startsWith('image/'));
+    if (!media) return '';
+    return `<figure class="roulette-photo"><img src="${getMediaUrl(media)}" data-media-id="${media.id}" alt="Foto de ${escapeHTML(item.name)}" width="320" height="240"><figcaption>${escapeHTML(item.name)}</figcaption></figure>`;
+  }
+
   function openRoulette() {
     if (rouletteDialog.open) return;
     document.querySelector('#roulette-result').textContent = 'Tu próximo menú te espera';
     document.querySelector('#roulette-category-result').textContent = 'Gira para elegir';
     document.querySelector('#roulette-salad-result').hidden = true;
+    document.querySelector('#roulette-photos').hidden = true;
     rouletteDialog.showModal();
   }
 
@@ -898,10 +915,13 @@
       const resultField = document.querySelector('#roulette-result');
       const categoryField = document.querySelector('#roulette-category-result');
       const saladField = document.querySelector('#roulette-salad-result');
+      const photos = document.querySelector('#roulette-photos');
       const plate = document.querySelector('.roulette-plate');
       form.querySelector('[type="submit"]').disabled = true;
       plate.classList.add('is-spinning');
       categoryField.textContent = 'La suerte está eligiendo…';
+      photos.hidden = true;
+      photos.innerHTML = '';
       clearInterval(rouletteTimer);
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
       let rounds = reduced ? 0 : 0;
@@ -914,12 +934,26 @@
           categoryField.textContent = `${label} · ${result.categories.map(categoryLabel).join(' · ')}`;
           saladField.hidden = !withSalad;
           saladField.textContent = withSalad ? (salad ? `+ ${salad.name}` : 'Este menú no tiene ensaladas asignadas') : '';
+          photos.innerHTML = [roulettePhoto(result), salad ? roulettePhoto(salad) : ''].join('');
+          photos.hidden = !photos.innerHTML;
           plate.classList.remove('is-spinning');
           form.querySelector('[type="submit"]').disabled = false;
         }
       }, reduced ? 1 : 145);
     }
   }
+
+  // Recupera fotos o videos que no cargan: crea de nuevo su URL desde el archivo guardado.
+  document.addEventListener('error', (event) => {
+    const element = event.target;
+    if (!(element instanceof HTMLImageElement || element instanceof HTMLVideoElement) || !element.dataset.mediaId) return;
+    const media = findMediaById(element.dataset.mediaId);
+    if (!media) return;
+    const url = URL.createObjectURL(media.blob);
+    if (mediaUrls.has(media.id)) URL.revokeObjectURL(mediaUrls.get(media.id));
+    mediaUrls.set(media.id, url);
+    element.src = url;
+  }, true);
 
   document.addEventListener('click', handleClick);
   document.addEventListener('input', handleInput);

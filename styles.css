@@ -157,6 +157,11 @@ fieldset.field legend { padding: 0; }
 .roulette-salad-result { margin: 6px 0 0; font-weight: 700; color: #386272; }
 .update-banner { position: fixed; left: 12px; right: 12px; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--green); color: white; font-size: 14px; font-weight: 700; box-shadow: 0 10px 30px rgba(0, 0, 0, .2); }
 .update-banner[hidden] { display: none; }
+.roulette-photos { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 14px; }
+.roulette-photos[hidden] { display: none; }
+.roulette-photo { margin: 0; width: 150px; text-align: center; }
+.roulette-photo img { display: block; width: 150px; height: 112px; object-fit: cover; border-radius: 14px; }
+.roulette-photo figcaption { margin-top: 6px; font-size: 12px; font-weight: 700; color: #555c50; }
 .optional-tag { display: inline-flex; margin-left: 8px; padding: 2px 8px; border-radius: 99px; background: #f0efe6; color: #6b6f63; font-size: 11px; font-weight: 700; vertical-align: middle; }
 .menu-rating { color: #797f73; font-size: 11px; white-space: nowrap; }
 .menu-card h3 { margin: 12px 0 7px; font-size: 18px; line-height: 1.2; }
