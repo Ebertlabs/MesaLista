@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mesalista-shell-v1';
+const CACHE_NAME = 'mesalista-shell-v2';
 const APP_FILES = [
   './',
   './index.html',
@@ -42,4 +42,3 @@ self.addEventListener('fetch', (event) => {
     });
   }));
 });
-

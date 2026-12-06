@@ -4,7 +4,9 @@ Recetario PWA ligero para teléfono. No usa framework, servidor ni servicios ext
 
 ## Qué incluye
 
-- Colección de menús por desayuno, almuerzo, cena y merienda.
+- Colección de menús con uno o varios momentos (desayuno, almuerzo, cena, merienda): un mismo plato puede servir para desayuno y almuerzo.
+- Ensaladas guardadas aparte, que cada menú puede combinar: con ensaladas escogidas o con “Todas las ensaladas”, incluidas las que se creen después.
+- La ruleta puede sumar una ensalada compatible al menú que salga.
 - Ingredientes sin cantidades, preparación opcional y varias fotos o videos escogidos desde el dispositivo.
 - Registro de cuántas veces se prepara cada menú.
 - Plan semanal configurable de 1 a 7 menús por semana; inicia en 1 y no permite repetir un menú dentro de esa semana.
@@ -42,4 +44,3 @@ GitHub Pages permite publicar el repositorio público con un dominio personaliza
 ## Alcance actual
 
 Esta primera versión no sincroniza ni respalda los datos en la nube. Mantén el sitio en el mismo origen y dispositivo para conservar el almacenamiento local; un cambio de dominio crea otro almacenamiento independiente del navegador.
-

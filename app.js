@@ -20,6 +20,7 @@
   let state = EMPTY_STATE();
   let activeView = 'inicio';
   let menuFilter = 'todos';
+  let menuView = 'menus';
   let menuSearch = '';
   let pantrySearch = '';
   let weekOffset = 0;
@@ -32,6 +33,12 @@
   const escapeHTML = (value = '') => String(value).replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
   const ingredientKey = (value) => String(value).trim().toLocaleLowerCase('es-CO').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const categoryLabel = (category) => CATEGORIES.find((item) => item.id === category)?.label ?? 'Menú';
+  const isSalad = (item) => item.kind === 'ensalada';
+  const platos = () => state.menus.filter((item) => !isSalad(item));
+  const ensaladas = () => state.menus.filter(isSalad);
+  const categoryTags = (item) => isSalad(item)
+    ? '<span class="category-tag" data-category="ensalada">Ensalada</span>'
+    : `<span class="category-tags">${(item.categories ?? []).map((id) => `<span class="category-tag" data-category="${id}">${escapeHTML(categoryLabel(id))}</span>`).join('')}</span>`;
   const sortByName = (a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' });
 
   function openDatabase() {
@@ -158,6 +165,10 @@
     return all.map(({ id, label }) => `<button class="category-pill" type="button" data-action="filter-category" data-category="${id}" aria-pressed="${active === id}">${label}</button>`).join('');
   }
 
+  function segment(view, label) {
+    return `<button class="segment" type="button" data-action="set-view" data-view="${view}" aria-pressed="${menuView === view}">${label}</button>`;
+  }
+
   function renderApp() {
     document.querySelectorAll('[data-nav]').forEach((button) => {
       if (button.closest('.bottom-nav')) {
@@ -172,7 +183,7 @@
   }
 
   function renderHome() {
-    const menuCount = state.menus.length;
+    const menuCount = platos().length;
     const ingredientCount = getIngredients().length;
     const preparedCount = state.menus.reduce((sum, menu) => sum + (Number(menu.timesPrepared) || 0), 0);
     const today = new Date();
@@ -224,16 +235,16 @@
       const entry = entries[index] ?? { day: displayDays[index % 7].key, menuId: '' };
       const currentDay = displayDays.find((day) => day.key === entry.day) ?? displayDays[index % 7];
       const usedElsewhere = new Set(entries.filter((_, otherIndex) => otherIndex !== index).map((item) => item.menuId).filter(Boolean));
-      const options = state.menus.filter((menu) => !usedElsewhere.has(menu.id) || menu.id === entry.menuId).sort((a, b) => CATEGORIES.findIndex((item) => item.id === a.category) - CATEGORIES.findIndex((item) => item.id === b.category) || sortByName(a, b));
+      const options = platos().filter((menu) => !usedElsewhere.has(menu.id) || menu.id === entry.menuId).sort((a, b) => CATEGORIES.findIndex((item) => item.id === a.categories?.[0]) - CATEGORIES.findIndex((item) => item.id === b.categories?.[0]) || sortByName(a, b));
       const dayOptions = displayDays.map((day) => `<option value="${day.key}" ${day.key === currentDay.key ? 'selected' : ''}>${escapeHTML(day.name)} · ${escapeHTML(formatDate(day.date, { day: 'numeric', month: 'short' }))}</option>`).join('');
       const menuOptions = options.map((menu) => `<option value="${escapeHTML(menu.id)}" ${menu.id === entry.menuId ? 'selected' : ''}>${escapeHTML(menu.name)}</option>`).join('');
-      return `<div class="plan-row"><strong class="plan-number">Menú ${index + 1}</strong><div class="plan-slot"><label for="plan-day-${index}">Día</label><select id="plan-day-${index}" data-planner-day-index="${index}" aria-label="Día para el menú ${index + 1}">${dayOptions}</select></div><div class="plan-slot"><label for="plan-menu-${index}">Qué vas a preparar</label><select id="plan-menu-${index}" data-planner-menu="${index}" aria-label="Menú ${index + 1}" ${state.menus.length ? '' : 'disabled'}><option value="">Elegir menú</option>${menuOptions}</select></div></div>`;
+      return `<div class="plan-row"><strong class="plan-number">Menú ${index + 1}</strong><div class="plan-slot"><label for="plan-day-${index}">Día</label><select id="plan-day-${index}" data-planner-day-index="${index}" aria-label="Día para el menú ${index + 1}">${dayOptions}</select></div><div class="plan-slot"><label for="plan-menu-${index}">Qué vas a preparar</label><select id="plan-menu-${index}" data-planner-menu="${index}" aria-label="Menú ${index + 1}" ${platos().length ? '' : 'disabled'}><option value="">Elegir menú</option>${menuOptions}</select></div></div>`;
     }).join('');
     return `<div class="planner surface">
       <div class="planner-toolbar"><button class="week-switch" type="button" data-action="week-prev" aria-label="Ver semana anterior">‹</button><div class="week-range">${escapeHTML(range)}</div><button class="week-today" type="button" data-action="week-current">Esta semana</button><button class="week-switch" type="button" data-action="week-next" aria-label="Ver semana siguiente">›</button></div>
       <div class="weekly-count-field"><label for="weekly-menu-count">Menús para esta semana</label><select id="weekly-menu-count" aria-label="Cantidad de menús para esta semana">${Array.from({ length: 7 }, (_, index) => `<option value="${index + 1}" ${state.weeklyMenuCount === index + 1 ? 'selected' : ''}>${index + 1} ${index === 0 ? 'menú' : 'menús'}</option>`).join('')}</select></div>
       <div class="day-list">${rows}</div>
-      ${state.menus.length ? '<p class="field-help">Cada menú se puede asignar una sola vez en la semana. Puedes distribuirlos en cualquier día.</p>' : '<p class="field-help">Agrega tu primer menú y aparecerá aquí para que puedas planear la semana.</p>'}
+      ${platos().length ? '<p class="field-help">Cada menú se puede asignar una sola vez en la semana. Puedes distribuirlos en cualquier día.</p>' : '<p class="field-help">Agrega tu primer menú y aparecerá aquí para que puedas planear la semana.</p>'}
     </div>`;
   }
 
@@ -242,31 +253,33 @@
     const prepared = Number(menu.timesPrepared) || 0;
     return `<article class="menu-card">
       ${media ? `<img class="menu-card-image" src="${getMediaUrl(media)}" alt="" width="320" height="240" loading="lazy">` : '<div class="menu-card-image menu-card-placeholder" aria-hidden="true">◡</div>'}
-      <div class="menu-card-body"><div class="menu-card-top"><span class="category-tag" data-category="${escapeHTML(menu.category)}">${escapeHTML(categoryLabel(menu.category))}</span><span class="menu-rating" aria-label="Preparado ${prepared} ${prepared === 1 ? 'vez' : 'veces'}">★ ${prepared}</span></div>
+      <div class="menu-card-body"><div class="menu-card-top">${categoryTags(menu)}<span class="menu-rating" aria-label="Preparado ${prepared} ${prepared === 1 ? 'vez' : 'veces'}">★ ${prepared}</span></div>
         <h3><button class="menu-title-button" type="button" data-action="open-detail" data-id="${escapeHTML(menu.id)}">${escapeHTML(menu.name)}</button></h3><p class="menu-card-ingredients">${menu.ingredients?.length ? escapeHTML(menu.ingredients.slice(0, 4).join(' · ')) + (menu.ingredients.length > 4 ? '…' : '') : 'Aún sin ingredientes'}</p><div class="menu-card-foot"><span>${menu.ingredients?.length ?? 0} ingredientes</span><button class="menu-card-open" type="button" data-action="open-detail" data-id="${escapeHTML(menu.id)}">Ver menú <span class="menu-card-arrow" aria-hidden="true">↗</span></button></div>
       </div>
     </article>`;
   }
 
   function renderMenuGrid() {
-    let menus = [...state.menus];
-    if (menuFilter !== 'todos') menus = menus.filter((menu) => menu.category === menuFilter);
+    let menus = menuView === 'ensaladas' ? ensaladas() : platos();
+    if (menuFilter !== 'todos' && menuView === 'menus') menus = menus.filter((menu) => menu.categories?.includes(menuFilter));
     if (menuSearch.trim()) menus = menus.filter((menu) => `${menu.name} ${(menu.ingredients ?? []).join(' ')}`.toLocaleLowerCase('es-CO').includes(menuSearch.trim().toLocaleLowerCase('es-CO')));
     menus.sort((a, b) => (Number(b.timesPrepared) || 0) - (Number(a.timesPrepared) || 0) || sortByName(a, b));
     if (!menus.length) {
-      const hasAnyMenu = state.menus.length > 0;
-      return `<div class="empty-state"><div class="empty-illustration" aria-hidden="true">${hasAnyMenu ? '⌕' : '✿'}</div><h3>${hasAnyMenu ? 'No encontramos menús' : 'Tu recetario empieza aquí'}</h3><p>${hasAnyMenu ? 'Prueba con otra categoría o palabra.' : 'Guarda ese desayuno, almuerzo, cena o antojo que siempre quieres volver a preparar.'}</p>${hasAnyMenu ? '' : '<button class="button button-primary" type="button" data-action="new-menu">＋ Crear primer menú</button>'}</div>`;
+      const hasAnyMenu = (menuView === 'ensaladas' ? ensaladas() : platos()).length > 0;
+      const kind = menuView === 'ensaladas' ? 'ensalada' : 'plato';
+      return `<div class="empty-state"><div class="empty-illustration" aria-hidden="true">${hasAnyMenu ? '⌕' : '✿'}</div><h3>${hasAnyMenu ? 'No encontramos resultados' : 'Tu recetario empieza aquí'}</h3><p>${hasAnyMenu ? 'Prueba con otra categoría o palabra.' : (kind === 'ensalada' ? 'Crea tu primera ensalada y luego podrás combinarla con tus menús.' : 'Guarda ese desayuno, almuerzo, cena o antojo que siempre quieres volver a preparar.')}</p>${hasAnyMenu ? '' : `<button class="button button-primary" type="button" data-action="new-menu" data-kind="${kind}">＋ Crear primer ${kind === 'ensalada' ? 'ensalada' : 'menú'}</button>`}</div>`;
     }
     return `<div class="menu-grid">${menus.map(menuCard).join('')}</div>`;
   }
 
   function renderMenus() {
     return `<div class="page-shell">
-      <div class="page-heading"><div><p class="eyebrow">Tus favoritos de siempre</p><h1>Mis menús</h1><p>${state.menus.length ? `${state.menus.length} ${state.menus.length === 1 ? 'idea guardada' : 'ideas guardadas'}, listas para volver a la mesa.` : 'Arma tu colección personal de recetas.'}</p></div>
-        <div class="page-actions"><button class="button button-soft" type="button" data-action="open-random">✦ Ruleta</button><button class="button button-primary" type="button" data-action="new-menu">＋ Nuevo menú</button></div>
+      <div class="page-heading"><div><p class="eyebrow">Tus favoritos de siempre</p><h1>${menuView === 'ensaladas' ? 'Ensaladas' : 'Mis menús'}</h1><p>${menuView === 'ensaladas' ? (ensaladas().length ? `${ensaladas().length} ${ensaladas().length === 1 ? 'ensalada guardada' : 'ensaladas guardadas'}, lista para combinar con tus menús.` : 'Crea ensaladas para combinarlas con tus menús.') : (platos().length ? `${platos().length} ${platos().length === 1 ? 'idea guardada' : 'ideas guardadas'}, listas para volver a la mesa.` : 'Arma tu colección personal de recetas.')}</p></div>
+        <div class="page-actions"><button class="button button-soft" type="button" data-action="open-random">✦ Ruleta</button><button class="button button-primary" type="button" data-action="new-menu" data-kind="${menuView === 'ensaladas' ? 'ensalada' : 'plato'}">＋ ${menuView === 'ensaladas' ? 'Nueva ensalada' : 'Nuevo menú'}</button></div>
       </div>
+      <div class="segmented" role="group" aria-label="Qué quieres ver">${segment('menus', 'Menús')}${segment('ensaladas', 'Ensaladas')}</div>
       <search class="search-row"><div class="search-wrap"><label for="menu-search">Buscar un menú o ingrediente</label><input class="search-field" type="search" id="menu-search" name="q" value="${escapeHTML(menuSearch)}" placeholder="Ej. arepas, tomate…" autocomplete="off"></div></search>
-      <div class="category-pills" aria-label="Filtrar menús por categoría">${categoryPills(menuFilter)}</div>
+      ${menuView === 'menus' ? `<div class="category-pills" aria-label="Filtrar menús por momento">${categoryPills(menuFilter)}</div>` : ''}
       <div id="menu-grid-region">${renderMenuGrid()}</div>
       <p class="app-footnote">El orden empieza por lo que más has preparado.</p>
     </div>`;
@@ -289,7 +302,7 @@
     return `<p class="suggestions-note">${inStock ? 'Ordenados según lo que ya marcaste en la despensa.' : 'Marca primero lo que tienes en casa; así las sugerencias serán más precisas.'}</p><div class="suggestions">${sorted.map(({ menu, fit }) => {
       const ready = fit.total > 0 && fit.missing.length === 0;
       const badge = ready ? '¡Lo tienes todo!' : fit.total === 0 ? 'Agrega ingredientes' : `Te faltan ${fit.missing.length}`;
-      return `<article class="suggestion-card"><div class="suggestion-card-top"><span class="category-tag" data-category="${escapeHTML(menu.category)}">${escapeHTML(categoryLabel(menu.category))}</span><span class="fit-badge ${ready ? '' : 'missing'}">${escapeHTML(badge)}</span></div><h3>${escapeHTML(menu.name)}</h3><p>${fit.total ? `${fit.matching.length} de ${fit.total} ingredientes en la despensa${fit.missing.length ? ` · faltan ${escapeHTML(fit.missing.join(', '))}` : ''}` : 'Añade ingredientes para encontrar coincidencias.'}</p><div class="page-actions suggestion-action"><button class="button button-quiet button-small" type="button" data-action="open-detail" data-id="${escapeHTML(menu.id)}">Ver menú</button>${fit.missing.length ? `<button class="button button-soft button-small" type="button" data-action="add-missing" data-id="${escapeHTML(menu.id)}">＋ A compras</button>` : ''}</div></article>`;
+      return `<article class="suggestion-card"><div class="suggestion-card-top">${categoryTags(menu)}<span class="fit-badge ${ready ? '' : 'missing'}">${escapeHTML(badge)}</span></div><h3>${escapeHTML(menu.name)}</h3><p>${fit.total ? `${fit.matching.length} de ${fit.total} ingredientes en la despensa${fit.missing.length ? ` · faltan ${escapeHTML(fit.missing.join(', '))}` : ''}` : 'Añade ingredientes para encontrar coincidencias.'}</p><div class="page-actions suggestion-action"><button class="button button-quiet button-small" type="button" data-action="open-detail" data-id="${escapeHTML(menu.id)}">Ver menú</button>${fit.missing.length ? `<button class="button button-soft button-small" type="button" data-action="add-missing" data-id="${escapeHTML(menu.id)}">＋ A compras</button>` : ''}</div></article>`;
     }).join('')}</div>`;
   }
 
@@ -332,16 +345,30 @@
     </div>`;
   }
 
-  function openMenuForm(menuId = null) {
+  function saladPicker(menu) {
+    const salads = ensaladas().sort(sortByName);
+    const chosen = new Set(menu?.saladIds ?? []);
+    return `<fieldset class="field"><legend class="field-label">¿Con qué ensaladas combina?</legend>
+        <div class="check-grid">
+          <label class="check-chip check-all"><input type="checkbox" name="allSalads" ${menu?.allSalads ? 'checked' : ''}><span>Todas las ensaladas</span></label>
+          ${salads.map((salad) => `<label class="check-chip"><input type="checkbox" name="saladIds" value="${escapeHTML(salad.id)}" ${chosen.has(salad.id) ? 'checked' : ''}><span>${escapeHTML(salad.name)}</span></label>`).join('')}
+        </div>
+        <p class="field-help">${salads.length ? 'Si marcas “Todas las ensaladas”, el menú combina con cualquier ensalada, incluso con las que crees después.' : 'Aún no tienes ensaladas. Créalas desde la pestaña Ensaladas.'}</p></fieldset>`;
+  }
+
+  function openMenuForm(menuId = null, kind = 'plato') {
     const menu = menuId ? state.menus.find((item) => item.id === menuId) : null;
+    const salad = menu ? isSalad(menu) : kind === 'ensalada';
+    const itemLabel = salad ? 'ensalada' : 'menú';
     pendingMedia = [];
     keepExistingMedia = new Set((menu?.media ?? []).map((item) => item.id));
     const content = document.querySelector('#menu-dialog-content');
     content.innerHTML = `<div class="dialog-content">
-      <div class="dialog-topline dialog-topline-form"><div><p class="eyebrow">${menu ? 'Actualizar tu colección' : 'Algo rico empieza aquí'}</p><h2 id="menu-dialog-title">${menu ? 'Editar menú' : 'Nuevo menú'}</h2></div><button class="icon-button" type="button" data-action="close-menu" aria-label="Cerrar formulario">×</button></div>
-      <form id="menu-form" class="form-stack" data-menu-id="${escapeHTML(menu?.id ?? '')}">
-        <div class="field"><label class="field-label" for="menu-name">Nombre del menú <span aria-hidden="true">*</span></label><input id="menu-name" name="name" type="text" maxlength="80" value="${escapeHTML(menu?.name ?? '')}" placeholder="Ej. Arepas con queso" required autofocus></div>
-        <div class="field"><label class="field-label" for="menu-category">¿Para qué momento?</label><select id="menu-category" name="category">${CATEGORIES.map((item) => `<option value="${item.id}" ${item.id === (menu?.category ?? 'almuerzo') ? 'selected' : ''}>${item.label}</option>`).join('')}</select></div>
+      <div class="dialog-topline dialog-topline-form"><div><p class="eyebrow">${menu ? 'Actualizar tu colección' : 'Algo rico empieza aquí'}</p><h2 id="menu-dialog-title">${menu ? `Editar ${itemLabel}` : (salad ? 'Nueva ensalada' : 'Nuevo menú')}</h2></div><button class="icon-button" type="button" data-action="close-menu" aria-label="Cerrar formulario">×</button></div>
+      <form id="menu-form" class="form-stack" data-menu-id="${escapeHTML(menu?.id ?? '')}" data-kind="${salad ? 'ensalada' : 'plato'}">
+        <div class="field"><label class="field-label" for="menu-name">Nombre de ${salad ? 'la ensalada' : 'el menú'} <span aria-hidden="true">*</span></label><input id="menu-name" name="name" type="text" maxlength="80" value="${escapeHTML(menu?.name ?? '')}" placeholder="${salad ? 'Ej. Ensalada de tomate' : 'Ej. Arepas con queso'}" required autofocus></div>
+        ${salad ? '' : `<fieldset class="field"><legend class="field-label">¿Para qué momentos sirve?</legend><div class="check-grid">${CATEGORIES.map((item) => `<label class="check-chip"><input type="checkbox" name="categories" value="${item.id}" ${(menu?.categories ?? ['almuerzo']).includes(item.id) ? 'checked' : ''}><span>${item.label}</span></label>`).join('')}</div><p class="field-help">Puedes marcar varios: un plato puede servir para desayuno y almuerzo.</p></fieldset>`}
+        ${salad ? '' : saladPicker(menu)}
         <div class="field"><label class="field-label" for="menu-ingredients">Ingredientes</label><textarea id="menu-ingredients" name="ingredients" placeholder="Un ingrediente por línea&#10;Ej. tomate&#10;cebolla&#10;queso" spellcheck="true">${escapeHTML((menu?.ingredients ?? []).join('\n'))}</textarea><p class="field-help">Escríbelos sin cantidades, uno por línea o separados por comas.</p></div>
         <div class="field"><label class="field-label" for="menu-recipe">Receta o notas <span class="muted">(opcional)</span></label><textarea id="menu-recipe" class="recipe-field" name="recipe" maxlength="5000" placeholder="¿Cómo lo preparas? Puedes escribirlo a tu manera…" spellcheck="true">${escapeHTML(menu?.recipe ?? '')}</textarea></div>
         <div class="field"><label class="field-label" for="menu-media">Fotos o videos <span class="muted">(opcional)</span></label><input id="menu-media" name="media" type="file" accept="image/*,video/*" multiple aria-describedby="media-help"><p class="field-help" id="media-help">Elige uno o varios archivos de la galería. Se guardan solo en este teléfono.</p><ul class="media-pending" id="media-pending"></ul>${menu?.media?.length ? `<div><p class="field-label">Archivos guardados</p><ul class="media-existing-list" id="media-existing">${renderExistingMedia(menu)}</ul></div>` : ''}</div>
@@ -373,20 +400,27 @@
     const media = (menu.media ?? []).map((item) => `<div class="media-item">${item.type.startsWith('video/') ? `<video src="${getMediaUrl(item)}" controls playsinline preload="metadata" width="640" height="480" aria-label="Video: ${escapeHTML(item.name)}"></video>` : `<img src="${getMediaUrl(item)}" alt="Foto de ${escapeHTML(menu.name)}" width="640" height="480" loading="lazy">`}<p class="media-caption">${escapeHTML(item.name)}</p></div>`).join('');
     document.querySelector('#detail-dialog-content').innerHTML = `<div class="dialog-content">
       <div class="dialog-close-row"><button class="icon-button" type="button" data-action="close-detail" aria-label="Cerrar detalle">×</button></div>
-      <p class="eyebrow">${escapeHTML(categoryLabel(menu.category))}</p><h2 id="detail-dialog-title" class="detail-title">${escapeHTML(menu.name)}</h2>
+      <p class="eyebrow">${isSalad(menu) ? 'Ensalada' : escapeHTML((menu.categories ?? []).map(categoryLabel).join(' · '))}</p><h2 id="detail-dialog-title" class="detail-title">${escapeHTML(menu.name)}</h2>
       <div class="detail-meta"><span class="detail-stat">★ Preparado ${Number(menu.timesPrepared) || 0} ${Number(menu.timesPrepared) === 1 ? 'vez' : 'veces'}</span>${menu.lastPrepared ? `<span class="detail-stat">Última vez: ${escapeHTML(formatDate(dateFromKey(menu.lastPrepared), { day: 'numeric', month: 'short', year: 'numeric' }))}</span>` : ''}<span class="detail-stat">${menu.ingredients?.length ?? 0} ingredientes</span></div>
       <section class="detail-section"><h3>Lo que necesitas</h3>${menu.ingredients?.length ? `<ul class="detail-ingredients">${menu.ingredients.map((ingredient) => `<li>${escapeHTML(ingredient)}<button class="ingredient-add" type="button" data-action="add-one-shopping" data-ingredient="${escapeHTML(ingredient)}" aria-label="Agregar ${escapeHTML(ingredient)} a compras">＋</button></li>`).join('')}</ul>` : '<p class="muted small-text">Todavía no has añadido ingredientes.</p>'}<p class="field-help">${fit.missing.length ? `En tu despensa tienes ${fit.matching.length} de ${fit.total}. Te falta: ${escapeHTML(fit.missing.join(', '))}.` : fit.total ? '¡Tienes todo lo necesario en tu despensa!' : 'Marca tus ingredientes en la despensa para ver coincidencias.'}</p></section>
-      ${menu.recipe?.trim() ? `<section class="detail-section"><h3>Preparación</h3><p class="recipe-copy">${escapeHTML(menu.recipe)}</p></section>` : ''}
+      ${isSalad(menu) ? '' : saladsSection(menu)}
+      ${menu.recipe?.trim() ?`<section class="detail-section"><h3>Preparación</h3><p class="recipe-copy">${escapeHTML(menu.recipe)}</p></section>` : ''}
       ${media ? `<section class="detail-section"><h3>Fotos y videos</h3><div class="media-gallery">${media}</div></section>` : ''}
       <div class="detail-actions"><button class="button button-lime" type="button" data-action="mark-prepared" data-id="${escapeHTML(menu.id)}">✓ Ya lo preparé</button>${fit.missing.length ? `<button class="button button-soft" type="button" data-action="add-missing" data-id="${escapeHTML(menu.id)}">＋ Añadir faltantes a compras</button>` : ''}<button class="button button-quiet" type="button" data-action="edit-menu" data-id="${escapeHTML(menu.id)}">Editar</button><button class="button button-danger" type="button" data-action="delete-menu" data-id="${escapeHTML(menu.id)}">Eliminar</button></div>
     </div>`;
     detailDialog.showModal();
   }
 
+  function saladsSection(menu) {
+    const salads = menu.allSalads ? ensaladas() : ensaladas().filter((salad) => menu.saladIds?.includes(salad.id));
+    return `<section class="detail-section"><h3>Ensaladas que combinan</h3>${salads.length ? `<ul class="detail-ingredients">${salads.map((salad) => `<li>${escapeHTML(salad.name)}<button class="ingredient-add" type="button" data-action="open-detail" data-id="${escapeHTML(salad.id)}" aria-label="Ver ${escapeHTML(salad.name)}">→</button></li>`).join('')}</ul>` : '<p class="muted small-text">Sin ensaladas asignadas.</p>'}${menu.allSalads ? '<p class="field-help">Combina con todas tus ensaladas.</p>' : ''}</section>`;
+  }
+
   function openRoulette() {
     if (rouletteDialog.open) return;
     document.querySelector('#roulette-result').textContent = 'Tu próximo menú te espera';
     document.querySelector('#roulette-category-result').textContent = 'Gira para elegir';
+    document.querySelector('#roulette-salad-result').hidden = true;
     rouletteDialog.showModal();
   }
 
@@ -435,7 +469,11 @@
     if (!button) return;
     const { action, id, category } = button.dataset;
 
-    if (action === 'new-menu') openMenuForm();
+    if (action === 'new-menu') openMenuForm(null, button.dataset.kind ?? 'plato');
+    if (action === 'set-view') {
+      menuView = button.dataset.view;
+      renderApp();
+    }
     if (action === 'open-random') openRoulette();
     if (action === 'close-menu') menuDialog.close();
     if (action === 'close-detail') detailDialog.close();
@@ -499,6 +537,7 @@
       if (menu && window.confirm(`¿Eliminar “${menu.name}” de tu colección?`)) {
         state.menus = state.menus.filter((item) => item.id !== id);
         removeMenuFromPlanner(id);
+        for (const other of state.menus) other.saladIds = (other.saladIds ?? []).filter((saladId) => saladId !== id);
         for (const media of menu.media ?? []) {
           if (mediaUrls.has(media.id)) URL.revokeObjectURL(mediaUrls.get(media.id));
           mediaUrls.delete(media.id);
@@ -637,7 +676,10 @@
     const nextMenu = {
       id: oldMenu?.id ?? newId(),
       name: String(data.get('name') ?? '').trim(),
-      category: String(data.get('category') ?? 'almuerzo'),
+      kind: form.dataset.kind === 'ensalada' ? 'ensalada' : 'plato',
+      categories: form.dataset.kind === 'ensalada' ? [] : data.getAll('categories').map(String).filter((id) => CATEGORIES.some((item) => item.id === id)),
+      allSalads: form.dataset.kind !== 'ensalada' && data.get('allSalads') === 'on',
+      saladIds: form.dataset.kind === 'ensalada' ? [] : data.getAll('saladIds').map(String),
       ingredients: parseIngredients(String(data.get('ingredients') ?? '')),
       recipe: String(data.get('recipe') ?? '').trim(),
       media: [...existingMedia, ...addedMedia],
@@ -665,6 +707,7 @@
     }
     menuDialog.close();
     activeView = 'menus';
+    menuView = isSalad(nextMenu) ? 'ensaladas' : 'menus';
     renderApp();
     showToast(oldMenu ? 'Cambios guardados' : 'Menú guardado en este teléfono');
     openMenuDetail(nextMenu.id);
@@ -675,6 +718,7 @@
     if (form.id === 'menu-form') {
       event.preventDefault();
       if (!form.reportValidity()) return;
+      if (form.dataset.kind === 'plato' && !form.querySelector('[name="categories"]:checked')) return showToast('Marca al menos un momento para este menú.');
       const submit = form.querySelector('[type="submit"]');
       submit.disabled = true;
       submit.textContent = 'Guardando…';
@@ -701,16 +745,21 @@
     if (form.id === 'roulette-form') {
       event.preventDefault();
       const category = form.elements.category.value;
-      const choices = state.menus.filter((menu) => category === 'todos' || menu.category === category);
+      const withSalad = form.elements.withSalad.checked;
+      const choices = platos().filter((menu) => category === 'todos' || menu.categories?.includes(category));
       if (!choices.length) {
         document.querySelector('#roulette-result').textContent = 'Todavía no hay menús en esta categoría';
         document.querySelector('#roulette-category-result').textContent = 'Agrega un menú y vuelve a girar';
         return;
       }
-      const result = choices[Math.floor(Math.random() * choices.length)];
+      const pick = (list) => list[Math.floor(Math.random() * list.length)];
+      const result = pick(choices);
+      const saladPool = result.allSalads ? ensaladas() : ensaladas().filter((salad) => result.saladIds?.includes(salad.id));
+      const salad = withSalad && saladPool.length ? pick(saladPool) : null;
       const label = category === 'todos' ? 'Tu próximo antojo' : categoryLabel(category);
       const resultField = document.querySelector('#roulette-result');
       const categoryField = document.querySelector('#roulette-category-result');
+      const saladField = document.querySelector('#roulette-salad-result');
       const plate = document.querySelector('.roulette-plate');
       form.querySelector('[type="submit"]').disabled = true;
       plate.classList.add('is-spinning');
@@ -724,7 +773,9 @@
         if (rounds >= (reduced ? 1 : 13)) {
           clearInterval(rouletteTimer);
           resultField.textContent = result.name;
-          categoryField.textContent = `${label} · ${categoryLabel(result.category)}`;
+          categoryField.textContent = `${label} · ${result.categories.map(categoryLabel).join(' · ')}`;
+          saladField.hidden = !withSalad;
+          saladField.textContent = withSalad ? (salad ? `+ ${salad.name}` : 'Este menú no tiene ensaladas asignadas') : '';
           plate.classList.remove('is-spinning');
           form.querySelector('[type="submit"]').disabled = false;
         }
@@ -749,7 +800,21 @@
     state.weeklyMenuCount = Math.max(1, Math.min(7, Number(state.weeklyMenuCount) || 1));
     state.pantry ??= [];
     state.shopping ??= [];
-    state.menus = state.menus.map((menu) => ({ ...menu, ingredients: menu.ingredients ?? [], media: menu.media ?? [], recipe: menu.recipe ?? '', category: CATEGORIES.some((item) => item.id === menu.category) ? menu.category : 'almuerzo' }));
+    state.menus = state.menus.map(({ category, ...menu }) => {
+      const kind = menu.kind === 'ensalada' ? 'ensalada' : 'plato';
+      const source = Array.isArray(menu.categories) ? menu.categories : [category];
+      const categories = [...new Set(source.filter((id) => CATEGORIES.some((item) => item.id === id)))];
+      return {
+        ...menu,
+        kind,
+        categories: kind === 'ensalada' ? [] : categories.length ? categories : ['almuerzo'],
+        allSalads: Boolean(menu.allSalads),
+        saladIds: Array.isArray(menu.saladIds) ? menu.saladIds : [],
+        ingredients: menu.ingredients ?? [],
+        media: menu.media ?? [],
+        recipe: menu.recipe ?? '',
+      };
+    });
     renderApp();
   }).catch((error) => {
     console.error('No se pudo iniciar MesaLista:', error);
@@ -760,4 +825,3 @@
     window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch((error) => console.info('El modo sin conexión no está activo:', error)));
   }
 })();
-

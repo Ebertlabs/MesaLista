@@ -142,6 +142,19 @@ select { accent-color: var(--green); }
 .category-tag[data-category="almuerzo"] { background: #e3efdc; color: #3b6847; }
 .category-tag[data-category="cena"] { background: #ece8f6; color: #675486; }
 .category-tag[data-category="merienda"] { background: #fae6e0; color: #9a5949; }
+.category-tag[data-category="ensalada"] { background: #e2eef0; color: #386272; }
+.category-tags { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.segmented { display: inline-flex; gap: 4px; padding: 4px; margin-top: 14px; border: 1px solid var(--line); border-radius: 99px; background: var(--surface); }
+.segment { min-height: 40px; padding: 0 16px; border: 0; border-radius: 99px; background: transparent; color: #666d61; font-size: 13px; font-weight: 700; }
+.segment[aria-pressed="true"] { background: var(--green); color: white; }
+fieldset.field { min-width: 0; margin: 0; padding: 0; border: 0; }
+fieldset.field legend { padding: 0; }
+.check-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.check-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 99px; background: var(--surface); color: #444b41; font-size: 13px; font-weight: 700; cursor: pointer; }
+.check-chip input { width: 18px; height: 18px; margin: 0; accent-color: var(--green); }
+.check-all { border-color: var(--green); }
+.roulette-option { margin-top: 12px; }
+.roulette-salad-result { margin: 6px 0 0; font-weight: 700; color: #386272; }
 .menu-rating { color: #797f73; font-size: 11px; white-space: nowrap; }
 .menu-card h3 { margin: 12px 0 7px; font-size: 18px; line-height: 1.2; }
 .menu-title-button { min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-weight: inherit; line-height: inherit; text-align: left; }
@@ -315,4 +328,3 @@ select { accent-color: var(--green); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
-
