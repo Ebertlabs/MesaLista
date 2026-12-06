@@ -3,6 +3,7 @@
 
   const DB_NAME = 'mesalista-personal-v1';
   const STORE_NAME = 'app';
+  const MEDIA_STORE = 'media';
   const CATEGORIES = [
     { id: 'desayuno', label: 'Desayuno' },
     { id: 'almuerzo', label: 'Almuerzo' },
@@ -16,6 +17,7 @@
   const detailDialog = document.querySelector('#detail-dialog');
   const rouletteDialog = document.querySelector('#roulette-dialog');
   const mediaUrls = new Map();
+  const mediaBlobs = new Map(); // id -> archivo de foto o video, cargado desde el almacén de medios
 
   let state = EMPTY_STATE();
   let activeView = 'inicio';
@@ -43,8 +45,12 @@
 
   function openDatabase() {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, 1);
-      request.onupgradeneeded = () => request.result.createObjectStore(STORE_NAME);
+      const request = indexedDB.open(DB_NAME, 2);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
+        if (!db.objectStoreNames.contains(MEDIA_STORE)) db.createObjectStore(MEDIA_STORE);
+      };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -65,11 +71,52 @@
     const db = await databasePromise;
     return new Promise((resolve, reject) => {
       const transaction = db.transaction(STORE_NAME, 'readwrite');
-      transaction.objectStore(STORE_NAME).put(state, 'state');
+      transaction.objectStore(STORE_NAME).put(stateForStorage(), 'state');
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error);
       transaction.onabort = () => reject(transaction.error);
     });
+  }
+
+  // Las fotos y videos viven en su propio almacén y solo se escriben al agregarlos o quitarlos.
+  // Así, guardar otros cambios (despensa, plan, compras) ya no reescribe los archivos.
+  function stateForStorage() {
+    return { ...state, menus: state.menus.map((menu) => ({ ...menu, media: (menu.media ?? []).map(({ blob, ...meta }) => meta) })) };
+  }
+
+  async function putMediaBlob(id, blob) {
+    const db = await databasePromise;
+    await new Promise((resolve, reject) => {
+      const transaction = db.transaction(MEDIA_STORE, 'readwrite');
+      transaction.objectStore(MEDIA_STORE).put(blob, id);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+  }
+
+  async function deleteMediaBlob(id) {
+    const db = await databasePromise;
+    db.transaction(MEDIA_STORE, 'readwrite').objectStore(MEDIA_STORE).delete(id);
+  }
+
+  async function loadMediaBlobs() {
+    const db = await databasePromise;
+    for (const media of state.menus.flatMap((menu) => menu.media ?? [])) {
+      if (media.blob) {
+        // Formato anterior: el archivo venía dentro del menú. Se pasa al almacén de medios.
+        mediaBlobs.set(media.id, media.blob);
+        await putMediaBlob(media.id, media.blob);
+        delete media.blob;
+        continue;
+      }
+      const blob = await new Promise((resolve, reject) => {
+        const request = db.transaction(MEDIA_STORE, 'readonly').objectStore(MEDIA_STORE).get(media.id);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      if (blob) mediaBlobs.set(media.id, blob);
+    }
   }
 
   async function persistAndToast(message = 'Guardado en este teléfono') {
@@ -161,7 +208,11 @@
   }
 
   function getMediaUrl(media) {
-    if (!mediaUrls.has(media.id)) mediaUrls.set(media.id, URL.createObjectURL(media.blob));
+    if (!mediaUrls.has(media.id)) {
+      const blob = mediaBlobs.get(media.id);
+      if (!blob) return '';
+      mediaUrls.set(media.id, URL.createObjectURL(blob));
+    }
     return mediaUrls.get(media.id);
   }
 
@@ -216,7 +267,8 @@
     for (const item of items) {
       const media = [];
       for (const file of item.media ?? []) {
-        media.push({ id: file.id, name: file.name, type: file.type, size: file.size, data: await blobToDataURL(file.blob) });
+        const blob = mediaBlobs.get(file.id);
+        if (blob) media.push({ id: file.id, name: file.name, type: file.type, size: file.size, data: await blobToDataURL(blob) });
       }
       out.push({ ...item, media });
     }
@@ -274,7 +326,11 @@
       }
       const media = [];
       for (const item of raw.media ?? []) {
-        media.push({ id: item.id ?? newId(), name: item.name, type: item.type, size: item.size, blob: await dataURLToBlob(item.data) });
+        const mediaId = item.id ?? newId();
+        const blob = await dataURLToBlob(item.data);
+        mediaBlobs.set(mediaId, blob);
+        await putMediaBlob(mediaId, blob);
+        media.push({ id: mediaId, name: item.name, type: item.type, size: item.size });
       }
       state.menus.push(normalizeMenu({ ...raw, id, media }));
       existingIds.add(id);
@@ -679,6 +735,8 @@
         removeMenuFromPlanner(id);
         for (const other of state.menus) other.saladIds = (other.saladIds ?? []).filter((saladId) => saladId !== id);
         for (const media of menu.media ?? []) {
+          mediaBlobs.delete(media.id);
+          deleteMediaBlob(media.id);
           if (mediaUrls.has(media.id)) URL.revokeObjectURL(mediaUrls.get(media.id));
           mediaUrls.delete(media.id);
         }
@@ -827,7 +885,12 @@
     const id = form.dataset.menuId;
     const oldMenu = id ? state.menus.find((menu) => menu.id === id) : null;
     const existingMedia = (oldMenu?.media ?? []).filter((media) => keepExistingMedia.has(media.id));
-    const addedMedia = pendingMedia.map((file) => ({ id: newId(), name: file.name, type: file.type, size: file.size, blob: file }));
+    const addedBlobs = pendingMedia.map((file) => ({ id: newId(), file }));
+    const addedMedia = addedBlobs.map(({ id: mediaId, file }) => ({ id: mediaId, name: file.name, type: file.type, size: file.size }));
+    for (const { id: mediaId, file } of addedBlobs) {
+      mediaBlobs.set(mediaId, file);
+      await putMediaBlob(mediaId, file);
+    }
     const nextMenu = {
       id: oldMenu?.id ?? newId(),
       name: String(data.get('name') ?? '').trim(),
@@ -855,6 +918,8 @@
       const keptIds = new Set(existingMedia.map((item) => item.id));
       for (const media of oldMenu.media ?? []) {
         if (!keptIds.has(media.id)) {
+          mediaBlobs.delete(media.id);
+          deleteMediaBlob(media.id);
           if (mediaUrls.has(media.id)) URL.revokeObjectURL(mediaUrls.get(media.id));
           mediaUrls.delete(media.id);
         }
@@ -948,8 +1013,9 @@
     const element = event.target;
     if (!(element instanceof HTMLImageElement || element instanceof HTMLVideoElement) || !element.dataset.mediaId) return;
     const media = findMediaById(element.dataset.mediaId);
-    if (!media) return;
-    const url = URL.createObjectURL(media.blob);
+    const blob = media && mediaBlobs.get(media.id);
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
     if (mediaUrls.has(media.id)) URL.revokeObjectURL(mediaUrls.get(media.id));
     mediaUrls.set(media.id, url);
     element.src = url;
@@ -973,6 +1039,7 @@
     state.pantry ??= [];
     state.shopping ??= [];
     state.menus = state.menus.map(normalizeMenu);
+    await loadMediaBlobs();
     renderApp();
   }).catch((error) => {
     console.error('No se pudo iniciar MesaLista:', error);
