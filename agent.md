@@ -35,11 +35,20 @@ Estado de la Fase 1 (backend base), local:
 - Modelos `users`, `households`, `household_members`, migración Alembic `14a1ce0a5954` aplicada en SQLite local.
 - Pruebas: 4 pasan (`pytest` en `backend/`, con un venv fuera del repo).
 - `docker-compose.yml` en la raíz (Postgres en puerto 5433, API en 8010) y `backend/Dockerfile`. Validado con `docker compose config`; **no levantado** porque Docker no estaba corriendo.
-- Sin commit ni push todavía.
+- Subido a `origin/main` en el commit `9fc5cd3`.
+
+Estado al cierre de esta sesión (2026-12-06):
+- **Clerk:** aplicación de desarrollo creada. Clave pública guardada en `C:\dev\MesaLista\.env` (gitignored) como `CLERK_PUBLISHABLE_KEY` (`pk_test_...`). Validado: el backend deriva el emisor de Clerk. La clave secreta (`sk_...`) **no** está en el repo ni en el chat: va solo como variable en Railway.
+- **Backend:** `database_url()` convierte `postgresql://` a `postgresql+psycopg://` (Railway entrega el primero). 4 pruebas pasan.
+- **Railway:** proyecto creado desde GitHub (`Ebertlabs/MesaLista`). Servicio de la API con **Root Directory = `backend`**. Base de datos **PostgreSQL** agregada (servicio llamado `Postgres`). Se acumularon 5 cambios pendientes de aplicar.
+- **Railway (API):** configurado. Variables `ENV`, `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` (secreta, solo en Railway), `FRONTEND_ORIGINS` y `DATABASE_URL=${{Postgres.DATABASE_URL}}`. Dominio generado y deploy correcto (2026-12-06).
+- **GitHub:** el backend, `docker-compose.yml`, `.gitignore` y `.env.example` ya están en `origin/main` (commit `9fc5cd3`). Railway puede construir desde GitHub.
+- **Docker local:** no se ha levantado `docker compose up --build` (Docker no estaba corriendo). Sigue pendiente.
 
 Lo que falta y depende de ti:
-- Crear la aplicación de Clerk de MesaLista y darme la clave pública (`CLERK_PUBLISHABLE_KEY`). La secreta va solo en Railway.
-- Crear el proyecto en Railway (API + PostgreSQL) y el bucket de R2.
+- Revisar el despliegue de la API en Railway (logs del build y de `alembic upgrade head`) y probar `/health`.
+- Terminar las variables de Railway y generar el dominio.
+- Crear el bucket de Cloudflare R2 (fase 3).
 
 Reglas nuevas:
 - `planner/CLAUDE.md` pide no desplegar fuera sin permiso. Esa regla es de Eloplans; para MesaLista el despliegue a Railway fue decidido por el usuario.
@@ -79,4 +88,5 @@ Reglas nuevas:
 - La ruleta muestra la foto del menú (y de la ensalada, si sumó una y tiene foto) cuando se detiene. Se oculta al girar otra vez. Service worker en `mesalista-shell-v6`. Sin probar en navegador ni commit.
 - Bug reportado: al ir a Despensa, marcar ingredientes y volver a Menús, las fotos ya no se veían. Causa no confirmada (no se reproduce leyendo el código; probablemente las URL temporales de las fotos se invalidan en iOS). Mitigación: si una foto o video no carga, la app vuelve a crear su URL desde el archivo guardado (listener de `error` en captura). Service worker en `mesalista-shell-v7`. Pendiente confirmar en iPhone.
 - Bug de fotos rotas al volver de Despensa: la solución de recreación de URL (v7) no bastó. Hipótesis: cada cambio en la despensa reescribía el estado completo con los archivos de las fotos dentro, y en iOS esa reescritura corrompe los archivos. Cambio: las fotos y videos se guardan en el almacén IndexedDB `media` (BD versión 2) y solo se escriben al agregar o quitar. El estado guardado no lleva archivos. Al cargar, los archivos pasan a memoria; las versiones anteriores se migran solas. Service worker en `mesalista-shell-v8`. Pendiente confirmar en iPhone. Las fotos que ya estaban rotas probablemente se corrompieron antes y hay que volver a agregarlas.
+- Railway: se revisó el estado. El backend ya estaba en `origin/main` desde el commit `9fc5cd3`; `agent.md` decía lo contrario y se corrigió. No hay CLI de Railway en esta máquina, así que las variables, el dominio y el despliegue se configuran en el panel de Railway. Después se configuraron las variables de la API, se generó el dominio y el deploy quedó bien.
 - Nota para la primera actualización: los teléfonos con la v2 todavía no tienen el banner. La v3 se instala en espera y se activa al cerrar la app por completo; después, los avisos aparecen solos.
