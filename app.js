@@ -822,6 +822,37 @@
   });
 
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch((error) => console.info('El modo sin conexión no está activo:', error)));
+    let updateRequested = false;
+    const updateBanner = () => document.querySelector('#update-banner');
+    const showUpdateBanner = (worker) => {
+      const banner = updateBanner();
+      if (!banner) return;
+      banner.hidden = false;
+      banner.querySelector('#update-button').onclick = () => {
+        updateRequested = true;
+        worker.postMessage({ type: 'SKIP_WAITING' });
+      };
+    };
+
+    // Solo recarga cuando el usuario aceptó la actualización; el primer control del service worker no recarga.
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (updateRequested) window.location.reload();
+    });
+
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').then((registration) => {
+        if (registration.waiting && navigator.serviceWorker.controller) showUpdateBanner(registration.waiting);
+        registration.addEventListener('updatefound', () => {
+          const worker = registration.installing;
+          worker?.addEventListener('statechange', () => {
+            if (worker.state === 'installed' && navigator.serviceWorker.controller) showUpdateBanner(worker);
+          });
+        });
+        // Al volver a la app (útil en iPhone), busca si hay una versión nueva.
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) registration.update().catch(() => {});
+        });
+      }).catch((error) => console.info('El modo sin conexión no está activo:', error));
+    });
   }
 })();

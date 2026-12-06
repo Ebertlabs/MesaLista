@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mesalista-shell-v2';
+const CACHE_NAME = 'mesalista-shell-v3';
 const APP_FILES = [
   './',
   './index.html',
@@ -13,7 +13,11 @@ const APP_FILES = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_FILES)));
-  self.skipWaiting();
+});
+
+// La versión nueva espera hasta que el usuario pulse "Actualizar" en la app.
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {

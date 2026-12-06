@@ -84,4 +84,3 @@ if __name__ == "__main__":
     ASSETS.mkdir(exist_ok=True)
     write_icon(192)
     write_icon(512)
-

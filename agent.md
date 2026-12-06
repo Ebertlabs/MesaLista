@@ -14,9 +14,11 @@ Este archivo es la memoria compartida entre chats. Léelo completo antes de hace
 
 1. Al iniciar un chat, leer este archivo y `CLAUDE.md` antes de tocar código.
 2. Cada cambio relevante se documenta aquí con fecha, qué cambió y por qué. Así el contexto no se pierde entre chats.
-3. Cada cambio en `app.js`, `styles.css` o `index.html` debe ir acompañado de subir `CACHE_NAME` en `sw.js` (`mesalista-shell-vN`). El service worker sirve primero la copia guardada, y sin ese cambio los teléfonos no ven la versión nueva.
+3. Cada cambio en `app.js`, `styles.css` o `index.html` debe ir acompañado de subir `CACHE_NAME` en `sw.js` (`mesalista-shell-vN`). El service worker sirve primero la copia guardada, y sin ese cambio los teléfonos no ven la versión nueva. La versión nueva no se activa sola: aparece un aviso "Hay una versión nueva" con el botón *Actualizar* (desde v3).
 4. No guardar datos personales (nombres, correos, claves) en el repositorio ni en este archivo.
-5. Para subir cambios: `gh` está en `C:\Program Files\GitHub CLI\gh.exe` (no está en el PATH). Clonar o actualizar el repo en una carpeta temporal, copiar solo los archivos modificados, revisar `git status` y hacer commit y push a `main`.
+5. Para subir cambios: la carpeta `C:\dev\MesaLista` es un repo git vinculado a `origin` (`https://github.com/Ebertlabs/MesaLista.git`, rama `main`). Revisar `git status`, agregar solo los archivos que cambiaron, hacer commit y `git push origin main`. Nunca usar `git reset --hard` ni `git checkout --` sobre esta carpeta: borraría cambios locales sin aviso.
+   - `gh` está en `C:\Program Files\GitHub CLI\gh.exe` (no está en el PATH).
+   - Cuidado con los saltos de línea: Git en esta máquina convierte CRLF/LF y muestra advertencias. No es un cambio de contenido.
 6. Los commits que crea Claude llevan la línea `Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>`.
 
 ## Estado actual
@@ -50,3 +52,5 @@ Este archivo es la memoria compartida entre chats. Léelo completo antes de hace
 - Plan semanal configurable de 1 a 7 menús, sin repetir dentro de la semana.
 - Se implementaron ensaladas separadas, momentos múltiples y la opción de sumar ensalada en la ruleta. Service worker actualizado a `mesalista-shell-v2`. README actualizado.
 - Se creó este archivo (`agent.md`) y `CLAUDE.md` para mantener el contexto entre chats.
+- Se agregó aviso de actualización: el service worker ya no activa la versión nueva sola (`skipWaiting` removido). Al detectar una versión en espera, la app muestra el banner "Hay una versión nueva" con *Actualizar*, que activa la versión y recarga. Se revisa si hay actualización al volver a la app. Service worker en `mesalista-shell-v3`. Pendiente de subir a GitHub.
+- Nota para la primera actualización: los teléfonos con la v2 todavía no tienen el banner. La v3 se instala en espera y se activa al cerrar la app por completo; después, los avisos aparecen solos.
