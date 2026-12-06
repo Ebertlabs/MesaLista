@@ -1,0 +1,35 @@
+# Desarrollo local: PostgreSQL + API. En Railway la API y la base son servicios separados.
+# Puertos del host elegidos para no chocar con planner (4620, 5432).
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: mesalista
+      POSTGRES_USER: mesalista
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_local}
+    ports:
+      - "5433:5432"
+    volumes:
+      - mesalista-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mesalista -d mesalista"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./backend
+    environment:
+      # ENV=development permite el usuario X-Dev-User. Nunca usarlo en Railway ni exponerlo.
+      ENV: development
+      DATABASE_URL: postgresql+psycopg://mesalista:${POSTGRES_PASSWORD:-changeme_local}@postgres:5432/mesalista
+      FRONTEND_ORIGINS: http://localhost:8000,http://127.0.0.1:8000,https://mesalista.ebertlast.com
+      CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:-}
+    ports:
+      - "8010:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  mesalista-pgdata:

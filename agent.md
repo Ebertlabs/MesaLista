@@ -26,6 +26,25 @@ Este archivo es la memoria compartida entre chats. Léelo completo antes de hace
 - Ensaladas y momentos múltiples implementados (ver bitácora). Pendiente: probar en navegador y en iPhone.
 - Dominio y Pages configurados; HTTPS activo.
 
+## Plan de base de datos y hogar compartido (aprobado)
+
+Plan completo en `C:\Users\iaqry\.claude\plans\llevemos-esto-a-una-tingly-dijkstra-of-17a107e8-4120-493c-b034-4d3e997d2c42.md`. Decisiones: API y PostgreSQL en **Railway**, fotos en **Cloudflare R2**, login con **Clerk** (aplicación nueva para MesaLista, separada de Eloplans), conflictos "gana el último cambio", y uso sin conexión con cola de cambios.
+
+Estado de la Fase 1 (backend base), local:
+- `backend/`: FastAPI con `/health`, `/me` (crea usuario y hogar propio), verificación de sesión de Clerk (JWKS) y modo `X-Dev-User` solo con `ENV=development`.
+- Modelos `users`, `households`, `household_members`, migración Alembic `14a1ce0a5954` aplicada en SQLite local.
+- Pruebas: 4 pasan (`pytest` en `backend/`, con un venv fuera del repo).
+- `docker-compose.yml` en la raíz (Postgres en puerto 5433, API en 8010) y `backend/Dockerfile`. Validado con `docker compose config`; **no levantado** porque Docker no estaba corriendo.
+- Sin commit ni push todavía.
+
+Lo que falta y depende de ti:
+- Crear la aplicación de Clerk de MesaLista y darme la clave pública (`CLERK_PUBLISHABLE_KEY`). La secreta va solo en Railway.
+- Crear el proyecto en Railway (API + PostgreSQL) y el bucket de R2.
+
+Reglas nuevas:
+- `planner/CLAUDE.md` pide no desplegar fuera sin permiso. Esa regla es de Eloplans; para MesaLista el despliegue a Railway fue decidido por el usuario.
+- Nunca commitear `.env` ni claves. Las bases `*.db` están en `.gitignore`.
+
 ## Pendientes
 
 - **Probar en navegador y en iPhone** las funciones de ensaladas y momentos múltiples.
