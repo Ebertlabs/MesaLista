@@ -1,9 +1,10 @@
-const CACHE_NAME = 'mesalista-shell-v8';
+const CACHE_NAME = 'mesalista-shell-v9';
 const APP_FILES = [
   './',
   './index.html',
   './styles.css',
   './app.js',
+  './auth.js',
   './manifest.webmanifest',
   './assets/icon-192.svg',
   './assets/icon-512.svg',
