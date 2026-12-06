@@ -10,7 +10,22 @@
   if (!button || !dialog || !content) return;
 
   let clerk = null;
+  let clerkPromise = null;
   let signInMount = null;
+  const clerkAppearance = {
+    elements: {
+      rootBox: { width: '100%' },
+      cardBox: { width: '100%', boxShadow: 'none' },
+      card: {
+        width: '100%',
+        maxWidth: 'none',
+        border: '0',
+        background: 'transparent',
+        boxShadow: 'none',
+      },
+      footer: { background: 'transparent' },
+    },
+  };
 
   // El script de Clerk de index.html define window.Clerk. Esperamos un poco por si tarda.
   function waitForClerk(timeoutMs = 8000) {
@@ -27,9 +42,24 @@
 
   async function getClerk() {
     if (clerk) return clerk;
+    if (clerkPromise) return clerkPromise;
+
+    clerkPromise = loadClerk().catch((error) => {
+      clerkPromise = null;
+      throw error;
+    });
+    return clerkPromise;
+  }
+
+  async function loadClerk() {
     const instance = await waitForClerk();
     if (!instance) return null;
-    await instance.load({ routing: 'virtual' });
+    const { esES } = await import('https://cdn.jsdelivr.net/npm/@clerk/localizations@4.29.2/dist/es-ES.mjs');
+    await instance.load({
+      routing: 'virtual',
+      localization: esES,
+      appearance: clerkAppearance,
+    });
     clerk = instance;
     clerk.addListener(() => {
       if (dialog.open) render();
@@ -65,7 +95,12 @@
 
   async function render() {
     if (!dialog.open) return;
-    const instance = await getClerk();
+    let instance = null;
+    try {
+      instance = await getClerk();
+    } catch (error) {
+      console.error('No se pudo inicializar Clerk.', error);
+    }
 
     if (!instance) {
       unmountSignIn();
@@ -90,13 +125,15 @@
       return;
     }
 
-    content.innerHTML = `<div class="account-panel">
-      <h2 id="account-title">Inicia sesión</h2>
-      <p class="muted small-text">Tus menús se quedan en este teléfono hasta que conectemos la sincronización.</p>
+    content.innerHTML = `<div class="account-panel account-panel-clerk">
+      <h2 id="account-title" class="sr-only">Inicia sesión</h2>
       <div id="clerk-sign-in"></div>
     </div>`;
     signInMount = content.querySelector('#clerk-sign-in');
-    instance.mountSignIn(signInMount, { routing: 'virtual' });
+    instance.mountSignIn(signInMount, {
+      routing: 'virtual',
+      appearance: clerkAppearance,
+    });
   }
 
   async function handleAction(event) {
@@ -132,6 +169,6 @@
 
   // Clerk tarda en cargar; dejamos el botón listo y lo actualizamos cuando esté.
   waitForClerk().then((instance) => {
-    if (instance) getClerk();
+    if (instance) getClerk().catch((error) => console.error('No se pudo inicializar Clerk.', error));
   });
 })();

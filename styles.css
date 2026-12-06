@@ -340,7 +340,12 @@ fieldset.field legend { padding: 0; }
 /* Cuenta e inicio de sesión */
 .account-button { width: 46px; height: 46px; min-width: 46px; border: 0; border-radius: 50%; background: #eff0e9; color: #4a5145; display: inline-grid; place-items: center; cursor: pointer; }
 .account-button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.account-dialog #account-content { padding: 4px 22px 24px; }
-.account-panel { display: grid; gap: 12px; }
+.account-dialog { max-width: 460px; background: var(--surface); }
+.account-dialog .dialog-topline { align-items: center; padding: 12px 14px 0 22px; }
+.account-dialog .dialog-topline .eyebrow { font-size: 10px; }
+.account-dialog #account-content { padding: 0; }
+.account-panel { display: grid; gap: 12px; padding: 4px 22px 24px; }
+.account-panel-clerk { padding: 0 10px 10px; }
 .account-panel h2 { margin: 0; font-size: 22px; }
 .account-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+#clerk-sign-in { width: 100%; }
