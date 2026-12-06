@@ -119,6 +119,17 @@
     }
   }
 
+  // Lo que sync.js necesita del estado de la app. Solo se usa con sesión iniciada.
+  window.mesalistaStore = {
+    ready: () => readyPromise,
+    menus: () => state.menus,
+    setMenus: (list) => { state.menus = list.map(normalizeMenu); },
+    commit: async () => { await saveState(); renderApp(); },
+    getBlob: (id) => mediaBlobs.get(id) ?? null,
+    putBlob: async (id, blob) => { mediaBlobs.set(id, blob); await putMediaBlob(id, blob); },
+    toast: (message) => showToast(message),
+  };
+
   async function persistAndToast(message = 'Guardado en este teléfono') {
     try {
       await saveState();
@@ -343,6 +354,7 @@
     if (!added) return showToast('Ya tienes estos menús en tu colección.');
     await persistAndToast(`${added} ${added === 1 ? 'agregado' : 'agregados'}${skipped ? `, ${skipped} ya estaban` : ''}`);
     renderApp();
+    window.mesalistaSync?.changed();
   }
 
   function segment(view, label) {
@@ -589,7 +601,7 @@
       ${isSalad(menu) ? '' : saladsSection(menu)}
       ${menu.recipe?.trim() ?`<section class="detail-section"><h3>Preparación</h3><p class="recipe-copy">${escapeHTML(menu.recipe)}</p></section>` : ''}
       ${media ? `<section class="detail-section"><h3>Fotos y videos</h3><div class="media-gallery">${media}</div></section>` : ''}
-      <div class="detail-actions"><button class="button button-lime" type="button" data-action="mark-prepared" data-id="${escapeHTML(menu.id)}">✓ Ya lo preparé</button><button class="button button-soft" type="button" data-action="share-menu" data-id="${escapeHTML(menu.id)}">↗ Compartir</button>${fit.missing.length ? `<button class="button button-soft" type="button" data-action="add-missing" data-id="${escapeHTML(menu.id)}">＋ Añadir faltantes a compras</button>` : ''}<button class="button button-quiet" type="button" data-action="edit-menu" data-id="${escapeHTML(menu.id)}">Editar</button><button class="button button-danger" type="button" data-action="delete-menu" data-id="${escapeHTML(menu.id)}">Eliminar</button></div>
+      <div class="detail-actions"><button class="button button-lime" type="button" data-action="mark-prepared" data-id="${escapeHTML(menu.id)}">✓ Ya lo preparé</button><button class="button button-soft" type="button" data-action="share-menu" data-id="${escapeHTML(menu.id)}">↗ Compartir</button><button class="button button-soft" type="button" data-action="send-link" data-id="${escapeHTML(menu.id)}">🔗 Enviar enlace</button>${fit.missing.length ? `<button class="button button-soft" type="button" data-action="add-missing" data-id="${escapeHTML(menu.id)}">＋ Añadir faltantes a compras</button>` : ''}<button class="button button-quiet" type="button" data-action="edit-menu" data-id="${escapeHTML(menu.id)}">Editar</button><button class="button button-danger" type="button" data-action="delete-menu" data-id="${escapeHTML(menu.id)}">Eliminar</button></div>
     </div>`;
     detailDialog.showModal();
   }
@@ -697,13 +709,16 @@
       const menu = state.menus.find((item) => item.id === id);
       if (menu) exportItems(itemsForShare(menu), `mesalista-${slugify(menu.name)}.json`);
     }
+    if (action === 'send-link') window.mesalistaAuth?.enviarMenu(id);
     if (action === 'export-all') exportItems(state.menus, `mesalista-respaldo-${dateKey(new Date())}.json`);
     if (action === 'mark-prepared') {
       const menu = state.menus.find((item) => item.id === id);
       if (menu) {
         menu.timesPrepared = (Number(menu.timesPrepared) || 0) + 1;
         menu.lastPrepared = dateKey(new Date());
+        menu.updatedAt = new Date().toISOString();
         persistAndToast('Preparación registrada');
+        window.mesalistaSync?.changed();
         detailDialog.close();
         renderApp();
       }
@@ -741,6 +756,7 @@
           mediaUrls.delete(media.id);
         }
         persistAndToast('Menú eliminado');
+        window.mesalistaSync?.deleted(id);
         detailDialog.close();
         renderApp();
       }
@@ -930,6 +946,7 @@
     menuView = isSalad(nextMenu) ? 'ensaladas' : 'menus';
     renderApp();
     showToast(oldMenu ? 'Cambios guardados' : 'Menú guardado en este teléfono');
+    window.mesalistaSync?.changed();
     openMenuDetail(nextMenu.id);
   }
 
@@ -1031,7 +1048,7 @@
     for (const url of mediaUrls.values()) URL.revokeObjectURL(url);
   });
 
-  databasePromise.then(async () => {
+  const readyPromise = databasePromise.then(async () => {
     state = await loadState();
     state.menus ??= [];
     state.planner = normalizePlanner(state.planner ?? {});

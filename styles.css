@@ -348,4 +348,5 @@ fieldset.field legend { padding: 0; }
 .account-panel-clerk { padding: 0 10px 10px; }
 .account-panel h2 { margin: 0; font-size: 22px; }
 .account-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.account-error { margin: 0 10px; padding: 11px 13px; border: 1px solid #efc6bf; border-radius: 12px; background: #f9ebe8; color: #8f3f35; font-size: 13px; line-height: 1.45; }
 #clerk-sign-in { width: 100%; }

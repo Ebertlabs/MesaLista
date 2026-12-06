@@ -1,4 +1,4 @@
-"""API de MesaLista. Fase 1: salud del servicio, sesión y hogar propio del usuario."""
+"""API de MesaLista: salud, sesión, hogares, fotos y sincronización de menús."""
 
 import uuid
 from contextlib import asynccontextmanager
@@ -13,11 +13,14 @@ from app import storage
 from app.auth import require_clerk_id
 from app.config import cors_origins
 from app.db import Base, engine, get_session
-from app.models import Household, HouseholdMember, User
+from app.models import Household, MenuPhoto
+from app.nube import router as nube_router
+from app.services import current_user, ensure_household, member_ids
 
 # Tipos y tamaño máximo de foto. La app reduce las fotos antes de subirlas.
 PHOTO_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 PHOTO_MAX_BYTES = 5 * 1024 * 1024
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -26,7 +29,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="MesaLista API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="MesaLista API", version="0.2.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins(),
@@ -34,6 +37,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type", "X-Dev-User"],
 )
+app.include_router(nube_router)
 
 
 @app.get("/health")
@@ -41,48 +45,18 @@ def health() -> dict:
     return {"status": "ok", "time": datetime.now(timezone.utc).isoformat()}
 
 
-def _current_user(clerk_id: str, session: Session) -> User:
-    user = session.scalar(select(User).where(User.clerk_id == clerk_id))
-    if user is None:
-        user = User(id=str(uuid.uuid4()), clerk_id=clerk_id)
-        session.add(user)
-        session.flush()
-    return user
-
-
-def _ensure_household(user: User, session: Session) -> HouseholdMember:
-    # Cada usuario tiene al menos un hogar propio; luego podrá unirse a otros por invitación.
-    membership = session.scalar(select(HouseholdMember).where(HouseholdMember.user_id == user.id))
-    if membership is None:
-        household = Household(id=str(uuid.uuid4()), name="Mi mesa", owner_id=user.id)
-        session.add(household)
-        membership = HouseholdMember(id=str(uuid.uuid4()), household_id=household.id, user_id=user.id, role="owner")
-        session.add(membership)
-        session.flush()
-    return membership
-
-
 @app.get("/me")
 def me(request: Request, session: Session = Depends(get_session)) -> dict:
     clerk_id = require_clerk_id(request)
-    user = _current_user(clerk_id, session)
-    membership = _ensure_household(user, session)
+    user = current_user(clerk_id, session)
+    active_id = ensure_household(user, session)
     session.commit()
-    households = session.scalars(
-        select(Household).join(HouseholdMember, HouseholdMember.household_id == Household.id).where(HouseholdMember.user_id == user.id)
-    ).all()
+    households = session.scalars(select(Household).where(Household.id.in_(member_ids(user, session)))).all()
     return {
         "id": user.id,
         "households": [{"id": h.id, "name": h.name} for h in households],
-        "active_household_id": membership.household_id,
+        "active_household_id": active_id,
     }
-
-
-def _member_household_ids(clerk_id: str, session: Session) -> tuple[User, list[str]]:
-    user = _current_user(clerk_id, session)
-    _ensure_household(user, session)
-    ids = session.scalars(select(HouseholdMember.household_id).where(HouseholdMember.user_id == user.id)).all()
-    return user, list(ids)
 
 
 def _storage_error(exc: storage.StorageNotConfigured) -> HTTPException:
@@ -96,10 +70,8 @@ def subir_foto(
     session: Session = Depends(get_session),
 ) -> dict:
     clerk_id = require_clerk_id(request)
-    user, household_ids = _member_household_ids(clerk_id, session)
-    session.commit()
-    if not household_ids:
-        raise HTTPException(status_code=403, detail="No tienes un hogar.")
+    user = current_user(clerk_id, session)
+    household_id = ensure_household(user, session)
 
     content_type = (archivo.content_type or "").lower()
     extension = PHOTO_TYPES.get(content_type)
@@ -111,30 +83,37 @@ def subir_foto(
     if not data:
         raise HTTPException(status_code=400, detail="La foto está vacía.")
 
-    # La clave empieza por el hogar: así se comprueba el acceso al leerla.
-    household_id = household_ids[0]
+    # La clave empieza por el hogar; el acceso real lo decide la fila MenuPhoto.
     key = f"{household_id}/{uuid.uuid4().hex}.{extension}"
     try:
         storage.put_photo(key, data, content_type)
         url = storage.photo_url(key)
     except storage.StorageNotConfigured as exc:
         raise _storage_error(exc) from exc
+    session.add(
+        MenuPhoto(
+            household_id=household_id,
+            key=key,
+            name=(archivo.filename or "")[:200],
+            content_type=content_type,
+            size=len(data),
+        )
+    )
+    session.commit()
     return {"key": key, "url": url, "household_id": household_id}
 
 
 @app.get("/fotos/{hogar_id}/{nombre}")
-def leer_foto(
-    hogar_id: str,
-    nombre: str,
-    request: Request,
-    session: Session = Depends(get_session),
-) -> dict:
+def leer_foto(hogar_id: str, nombre: str, request: Request, session: Session = Depends(get_session)) -> dict:
     clerk_id = require_clerk_id(request)
-    _, household_ids = _member_household_ids(clerk_id, session)
-    session.commit()
-    if hogar_id not in household_ids:
-        raise HTTPException(status_code=404, detail="Foto no encontrada.")
+    user = current_user(clerk_id, session)
     key = f"{hogar_id}/{nombre}"
+    photo = session.scalar(
+        select(MenuPhoto).where(MenuPhoto.key == key, MenuPhoto.household_id.in_(member_ids(user, session)))
+    )
+    session.commit()
+    if photo is None:
+        raise HTTPException(status_code=404, detail="Foto no encontrada.")
     try:
         url = storage.photo_url(key)
     except storage.StorageNotConfigured as exc:
