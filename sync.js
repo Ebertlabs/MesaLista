@@ -41,6 +41,13 @@
     return new Date().toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
   }
 
+  function mensajeSincronizacion(error) {
+    if (error?.status === 401) return 'Tu sesión necesita renovarse. Cierra sesión y vuelve a entrar.';
+    if (error?.status >= 500) return 'El servidor de MesaLista no respondió. Intenta de nuevo más tarde.';
+    if (error?.message?.includes('Failed to fetch') || error?.name === 'TypeError') return 'No hay conexión con la nube. Se volverá a intentar.';
+    return `No se pudo sincronizar: ${error?.message || 'revisa tu conexión.'}`;
+  }
+
   // Sube la foto a R2 si todavía no está en la nube. Los videos se quedan solo en el dispositivo por ahora.
   async function subirFotosPendientes(menu) {
     let changed = false;
@@ -150,9 +157,12 @@
   async function correrSync() {
     // Antes de tocar menús, app.js tiene que haber cargado el estado local.
     await store()?.ready?.();
-    if (!(await signedIn())) return;
-    setStatus('Sincronizando…');
     try {
+      if (!(await signedIn())) {
+        setStatus('Inicia sesión para sincronizar.');
+        return;
+      }
+      setStatus('Sincronizando…');
       let meta = readMeta();
       meta = await alinearHogar(meta);
       await subirPendientes(meta);
@@ -160,7 +170,7 @@
       setStatus(`Sincronizado a las ${horaActual()}`);
     } catch (error) {
       console.warn('Sincronización pendiente:', error);
-      setStatus('No se pudo sincronizar. Se intentará de nuevo.');
+      setStatus(mensajeSincronizacion(error));
       throw error;
     }
   }

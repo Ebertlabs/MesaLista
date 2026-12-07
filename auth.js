@@ -93,21 +93,44 @@
   }
 
   // Token de sesión para llamar a la API. Null si no hay sesión.
-  async function getToken() {
+  async function getToken(options) {
     const instance = await getClerk();
-    return instance?.session ? instance.session.getToken() : null;
+    return instance?.session ? instance.session.getToken(options) : null;
   }
 
   // Llamada autenticada a la API. Lanza error si no hay sesión o la API responde mal.
   async function apiFetch(path, options = {}) {
     if (!API_URL) throw new Error('La API todavía no está conectada.');
-    const token = await getToken();
+    let token = await getToken();
     if (!token) throw new Error('Inicia sesión primero.');
-    const response = await fetch(`${API_URL}${path}`, {
+
+    const request = (sessionToken) => fetch(`${API_URL}${path}`, {
       ...options,
-      headers: { ...(options.headers ?? {}), Authorization: `Bearer ${token}` },
+      headers: { ...(options.headers ?? {}), Authorization: `Bearer ${sessionToken}` },
     });
-    if (!response.ok) throw new Error(`La API respondió ${response.status}.`);
+    let response = await request(token);
+
+    // Al volver de una PWA suspendida, Clerk puede tener un token reciente pero ya rechazado.
+    // En un 401 se fuerza una emisión nueva y se repite exactamente una vez.
+    if (response.status === 401) {
+      const freshToken = await getToken({ skipCache: true });
+      if (freshToken && freshToken !== token) {
+        token = freshToken;
+        response = await request(token);
+      }
+    }
+
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null);
+      const detail = typeof payload?.detail === 'string'
+        ? payload.detail
+        : Array.isArray(payload?.detail)
+          ? payload.detail.map((item) => item?.msg).filter(Boolean).join('. ')
+          : '';
+      const error = new Error(detail || `La API respondió ${response.status}.`);
+      error.status = response.status;
+      throw error;
+    }
     return response.json();
   }
 
