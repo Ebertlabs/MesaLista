@@ -434,10 +434,38 @@
     }).join('');
     return `<div class="planner surface">
       <div class="planner-toolbar"><button class="week-switch" type="button" data-action="week-prev" aria-label="Ver semana anterior">‹</button><div class="week-range">${escapeHTML(range)}</div><button class="week-today" type="button" data-action="week-current">Esta semana</button><button class="week-switch" type="button" data-action="week-next" aria-label="Ver semana siguiente">›</button></div>
-      <div class="weekly-count-field"><label for="weekly-menu-count">Menús para esta semana</label><select id="weekly-menu-count" aria-label="Cantidad de menús para esta semana">${Array.from({ length: 7 }, (_, index) => `<option value="${index + 1}" ${state.weeklyMenuCount === index + 1 ? 'selected' : ''}>${index + 1} ${index === 0 ? 'menú' : 'menús'}</option>`).join('')}</select></div>
+      <div class="weekly-count-field"><label for="weekly-menu-count">Menús para esta semana</label><div class="weekly-count-controls"><select id="weekly-menu-count" aria-label="Cantidad de menús para esta semana">${Array.from({ length: 7 }, (_, index) => `<option value="${index + 1}" ${state.weeklyMenuCount === index + 1 ? 'selected' : ''}>${index + 1} ${index === 0 ? 'menú' : 'menús'}</option>`).join('')}</select><button class="button button-soft button-small randomize-plan" type="button" data-action="randomize-plan" ${platos().length ? '' : 'disabled'}><span aria-hidden="true">✦</span> Aleatorio</button></div></div>
       <div class="day-list">${rows}</div>
       ${platos().length ? '<p class="field-help">Cada menú se puede asignar una sola vez en la semana. Puedes distribuirlos en cualquier día.</p>' : '<p class="field-help">Agrega tu primer menú y aparecerá aquí para que puedas planear la semana.</p>'}
     </div>`;
+  }
+
+  async function randomizePlanner() {
+    const menus = platos();
+    if (!menus.length) return showToast('Agrega primero un menú.');
+
+    const weekKey = getWeekKey(weekOffset);
+    const days = getWeekDays(weekOffset);
+    const entries = Array.from({ length: state.weeklyMenuCount }, (_, index) => ({
+      day: state.planner[weekKey]?.[index]?.day ?? days[index % days.length].key,
+      menuId: '',
+    }));
+    const pool = [...menus];
+    for (let index = pool.length - 1; index > 0; index -= 1) {
+      const target = Math.floor(Math.random() * (index + 1));
+      [pool[index], pool[target]] = [pool[target], pool[index]];
+    }
+
+    const assigned = Math.min(entries.length, pool.length);
+    for (let index = 0; index < assigned; index += 1) entries[index].menuId = pool[index].id;
+    state.planner[weekKey] = entries;
+    await persistAndToast(
+      assigned === entries.length
+        ? `${assigned} ${assigned === 1 ? 'menú elegido' : 'menús elegidos'} al azar`
+        : `${assigned} ${assigned === 1 ? 'menú asignado' : 'menús asignados'}; hay menos menús que espacios`,
+    );
+    renderApp();
+    updateTodayMeals();
   }
 
   function menuCard(menu) {
@@ -728,6 +756,7 @@
     if (action === 'week-prev') { weekOffset -= 1; renderApp(); }
     if (action === 'week-next') { weekOffset += 1; renderApp(); }
     if (action === 'week-current') { weekOffset = 0; renderApp(); }
+    if (action === 'randomize-plan') randomizePlanner();
     if (action === 'remove-edit-media') {
       keepExistingMedia.delete(id);
       const menu = state.menus.find((item) => item.media?.some((media) => media.id === id));
