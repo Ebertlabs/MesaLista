@@ -488,13 +488,24 @@
 
   function renderSuggestions() {
     if (!state.menus.length) return '<div class="empty-state"><div class="empty-illustration" aria-hidden="true">⌂</div><h3>Agrega menús para recibir ideas</h3><p>Cuando registres tus recetas, te mostraré cuáles puedes preparar con lo que tienes.</p><button class="button button-primary" type="button" data-action="new-menu">＋ Nuevo menú</button></div>';
-    const sorted = [...state.menus].map((menu) => ({ menu, fit: getFit(menu) })).sort((a, b) => {
-      const aComplete = a.fit.total > 0 && a.fit.missing.length === 0;
-      const bComplete = b.fit.total > 0 && b.fit.missing.length === 0;
-      return Number(bComplete) - Number(aComplete) || (b.fit.matching.length / Math.max(1, b.fit.total)) - (a.fit.matching.length / Math.max(1, a.fit.total)) || a.fit.missing.length - b.fit.missing.length;
-    });
-    const inStock = new Set(state.pantry ?? []).size;
-    return `<p class="suggestions-note">${inStock ? 'Ordenados según lo que ya marcaste en la despensa.' : 'Marca primero lo que tienes en casa; así las sugerencias serán más precisas.'}</p><div class="suggestions">${sorted.map(({ menu, fit }) => {
+    // Por defecto solo los platos principales; las ensaladas entran si el casillero está marcado.
+    const pool = state.pantryWithSalads ? state.menus : platos();
+    const hasSelection = (state.pantry ?? []).length > 0;
+    const sorted = pool.map((menu) => ({ menu, fit: getFit(menu) }))
+      // Con ingredientes marcados, solo aparecen los menús que usan al menos uno de ellos.
+      .filter(({ fit }) => !hasSelection || fit.matching.length > 0)
+      .sort((a, b) => {
+        const aComplete = a.fit.total > 0 && a.fit.missing.length === 0;
+        const bComplete = b.fit.total > 0 && b.fit.missing.length === 0;
+        return Number(bComplete) - Number(aComplete) || (b.fit.matching.length / Math.max(1, b.fit.total)) - (a.fit.matching.length / Math.max(1, a.fit.total)) || a.fit.missing.length - b.fit.missing.length;
+      });
+    const note = hasSelection
+      ? 'Solo aparecen los menús que usan algo de lo que marcaste.'
+      : 'Marca lo que tienes en casa y te mostraré los menús que puedes preparar.';
+    if (!sorted.length) {
+      return `<p class="suggestions-note">${note}</p><div class="empty-state"><h3>Ningún menú usa lo que marcaste</h3><p>Prueba con otros ingredientes${state.pantryWithSalads ? '' : ' o marca “Tomar en cuenta las ensaladas”'}.</p></div>`;
+    }
+    return `<p class="suggestions-note">${note}</p><div class="suggestions">${sorted.map(({ menu, fit }) => {
       const ready = fit.total > 0 && fit.missing.length === 0;
       const badge = ready ? '¡Lo tienes todo!' : fit.total === 0 ? 'Agrega ingredientes' : `Te faltan ${fit.missing.length}`;
       return `<article class="suggestion-card"><div class="suggestion-card-top">${categoryTags(menu)}<span class="fit-badge ${ready ? '' : 'missing'}">${escapeHTML(badge)}</span></div><h3>${escapeHTML(menu.name)}</h3><p>${fit.total ? `${fit.matching.length} de ${fit.total} ingredientes en la despensa${fit.missing.length ? ` · faltan ${escapeHTML(fit.missing.join(', '))}` : ''}` : 'Añade ingredientes para encontrar coincidencias.'}</p><div class="page-actions suggestion-action"><button class="button button-quiet button-small" type="button" data-action="open-detail" data-id="${escapeHTML(menu.id)}">Ver menú</button>${fit.missing.length ? `<button class="button button-soft button-small" type="button" data-action="add-missing" data-id="${escapeHTML(menu.id)}">＋ A compras</button>` : ''}</div></article>`;
@@ -513,7 +524,7 @@
       <div class="page-heading"><div><p class="eyebrow">Lo que ya tienes</p><h1>Tu despensa</h1><p>Marca los ingredientes y encuentra qué puedes preparar.</p></div></div>
       <div class="pantry-layout">
         <div class="pantry-panel surface" aria-labelledby="pantry-title"><h2 id="pantry-title">Ingredientes de tus menús</h2><p>Esta lista reúne todos los ingredientes que has guardado.</p><p class="pantry-count" id="pantry-count">${selectedCount} ${selectedCount === 1 ? 'ingrediente marcado' : 'ingredientes marcados'}</p><label class="field-label" for="pantry-search">Buscar ingrediente</label><input class="search-field" id="pantry-search" type="search" value="${escapeHTML(pantrySearch)}" placeholder="Ej. cebolla" autocomplete="off"><div id="pantry-list-region">${renderPantryIngredients()}</div></div>
-        <section aria-labelledby="suggestions-title"><div class="section-head"><div><h2 class="section-title" id="suggestions-title">Ideas para preparar</h2><p class="section-subtitle">Tus coincidencias y lo que te falta para completar la receta.</p></div></div><div id="suggestions-region">${renderSuggestions()}</div></section>
+        <section aria-labelledby="suggestions-title"><div class="section-head"><div><h2 class="section-title" id="suggestions-title">Ideas para preparar</h2><p class="section-subtitle">Tus coincidencias y lo que te falta para completar la receta.</p></div></div><label class="check-chip" for="pantry-with-salads"><input id="pantry-with-salads" type="checkbox" ${state.pantryWithSalads ? 'checked' : ''}><span>Tomar en cuenta las ensaladas</span></label><div id="suggestions-region">${renderSuggestions()}</div></section>
       </div>
       <p class="app-footnote">La despensa sirve para filtrar ideas; puedes cambiar lo marcado cuando quieras.</p>
     </div>`;
@@ -826,6 +837,13 @@
 
   async function handleChange(event) {
     const target = event.target;
+    if (target.id === 'pantry-with-salads') {
+      state.pantryWithSalads = target.checked;
+      await persistAndToast(null);
+      const suggestions = document.querySelector('#suggestions-region');
+      if (suggestions) suggestions.innerHTML = renderSuggestions();
+      return;
+    }
     if (target.id === 'weekly-menu-count') {
       const count = Math.max(1, Math.min(7, Number(target.value) || 1));
       const weekKey = getWeekKey(weekOffset);
