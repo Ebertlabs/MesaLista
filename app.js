@@ -533,6 +533,7 @@
       <section class="shopping-board surface" aria-labelledby="shopping-title">
         <div class="shopping-summary"><div><h2 id="shopping-title" class="section-title">Lo que falta</h2><p class="section-subtitle">Toca el círculo cuando lo tengas.</p></div><strong id="shopping-summary">${open} ${open === 1 ? 'pendiente' : 'pendientes'}</strong></div>
         <form id="shopping-add-form" class="shopping-form"><label class="sr-only" for="shopping-input">Agregar producto a la lista</label><input id="shopping-input" name="item" type="text" maxlength="100" placeholder="Agregar otro producto…" required enterkeyhint="done"><button class="button button-primary" type="submit">＋ Agregar</button></form>
+        <div id="shopping-suggest" class="shopping-suggest" hidden></div>
         <div id="shopping-list-region">${renderShoppingList()}</div>
         ${complete ? `<hr class="shopping-divider"><button class="text-button" type="button" data-action="clear-completed">Quitar ${complete === 1 ? 'lo comprado' : `los ${complete} productos comprados`}</button>` : ''}
       </section>
@@ -627,6 +628,18 @@
     rouletteDialog.showModal();
   }
 
+  // Sugerencias para la lista de compras: ingredientes de tus menús que coinciden con lo escrito.
+  function updateShoppingSuggestions(text) {
+    const box = document.querySelector('#shopping-suggest');
+    if (!box) return;
+    const typed = ingredientKey(text);
+    const matches = getIngredients()
+      .filter(({ key }) => key !== typed && (!typed || key.includes(typed)))
+      .slice(0, 12);
+    box.hidden = !matches.length;
+    box.innerHTML = matches.map(({ name }) => `<button class="category-pill" type="button" data-action="pick-suggestion" data-name="${escapeHTML(name)}">${escapeHTML(name)}</button>`).join('');
+  }
+
   function addShoppingItems(names) {
     const added = [];
     for (const originalName of names) {
@@ -673,6 +686,15 @@
     const { action, id, category } = button.dataset;
 
     if (action === 'new-menu') openMenuForm(null, button.dataset.kind ?? 'plato');
+    if (action === 'pick-suggestion') {
+      const input = document.querySelector('#shopping-input');
+      if (input) {
+        input.value = button.dataset.name;
+        input.focus({ preventScroll: true });
+        updateShoppingSuggestions(input.value);
+      }
+      return;
+    }
     if (action === 'set-view') {
       menuView = button.dataset.view;
       renderApp();
@@ -971,7 +993,8 @@
     if (form.id === 'shopping-add-form') {
       event.preventDefault();
       if (!form.reportValidity()) return;
-      const input = form.elements.item;
+      // form.elements.item es el método nativo item(); el campo se busca por nombre.
+      const input = form.elements.namedItem('item');
       const name = input.value.trim();
       if (!name) return;
       addShoppingItems([name]);
@@ -1042,6 +1065,11 @@
   document.addEventListener('input', handleInput);
   document.addEventListener('change', handleChange);
   document.addEventListener('submit', handleSubmit);
+  for (const type of ['input', 'focusin']) {
+    document.addEventListener(type, (event) => {
+      if (event.target.id === 'shopping-input') updateShoppingSuggestions(event.target.value);
+    });
+  }
 
   window.addEventListener('online', () => showToast('Conexión recuperada'));
   window.addEventListener('beforeunload', () => {
