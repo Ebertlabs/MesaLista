@@ -133,6 +133,8 @@
           : '';
       const error = new Error(detail || `La API respondió ${response.status}.`);
       error.status = response.status;
+      // TEMPORAL (diagnóstico): se quita cuando se resuelva el error de sincronización.
+      error.diagnostico = { peticion: `${options.method ?? 'GET'} ${path}`, respuesta: payload };
       throw error;
     }
     return response.json();

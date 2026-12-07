@@ -42,6 +42,8 @@
   }
 
   function mensajeSincronizacion(error) {
+    // TEMPORAL (diagnóstico): muestra la respuesta completa de la API. Quitar cuando se resuelva.
+    if (error?.diagnostico) return `[debug] ${error.status} ${error.diagnostico.peticion} → ${JSON.stringify(error.diagnostico.respuesta)}`;
     if (error?.status === 401) return 'Tu sesión necesita renovarse. Cierra sesión y vuelve a entrar.';
     if (error?.status >= 500) return 'El servidor de MesaLista no respondió. Intenta de nuevo más tarde.';
     if (error?.message?.includes('Failed to fetch') || error?.name === 'TypeError') return 'No hay conexión con la nube. Se volverá a intentar.';
