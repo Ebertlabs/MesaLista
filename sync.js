@@ -41,7 +41,7 @@
     return new Date().toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
   }
 
-  // Sube la foto a R2 si todavía no está en la nube. Los videos se quedan solo en el teléfono por ahora.
+  // Sube la foto a R2 si todavía no está en la nube. Los videos se quedan solo en el dispositivo por ahora.
   async function subirFotosPendientes(menu) {
     let changed = false;
     for (const media of menu.media ?? []) {
@@ -65,7 +65,7 @@
     await store().putBlob(media.id, await response.blob());
   }
 
-  // Si el usuario cambió de hogar (en otro teléfono), los menús sincronizados antes ya están en el hogar nuevo
+  // Si el usuario cambió de hogar (en otro dispositivo), los menús sincronizados antes ya están en el hogar nuevo
   // o en el anterior. Quitamos los que venían de la nube y dejamos solo los que no se han subido.
   async function alinearHogar(meta) {
     const me = await api().apiFetch('/me');

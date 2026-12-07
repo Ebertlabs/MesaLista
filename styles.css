@@ -340,6 +340,9 @@ fieldset.field legend { padding: 0; }
 /* Cuenta e inicio de sesión */
 .account-button { width: 46px; height: 46px; min-width: 46px; border: 0; border-radius: 50%; background: #eff0e9; color: #4a5145; display: inline-grid; place-items: center; cursor: pointer; }
 .account-button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.account-button.is-signed-in { overflow: hidden; padding: 3px; background: var(--green-pale); }
+.account-button.is-signed-in img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+.account-button-initials { font-weight: 800; color: var(--green-dark); }
 .account-dialog { max-width: 460px; background: var(--surface); }
 .account-dialog .dialog-topline { align-items: center; padding: 12px 14px 0 22px; }
 .account-dialog .dialog-topline .eyebrow { font-size: 10px; }
@@ -347,6 +350,13 @@ fieldset.field legend { padding: 0; }
 .account-panel { display: grid; gap: 12px; padding: 4px 22px 24px; }
 .account-panel-clerk { padding: 0 10px 10px; }
 .account-panel h2 { margin: 0; font-size: 22px; }
+.account-profile { display: flex; align-items: center; gap: 14px; padding: 8px 0 4px; }
+.account-avatar { width: 64px; height: 64px; min-width: 64px; border: 3px solid var(--green-pale); border-radius: 50%; object-fit: cover; }
+.account-avatar-fallback { display: grid; place-items: center; background: var(--green); color: #fffefa; font-weight: 800; font-size: 20px; }
+.account-profile-copy { min-width: 0; }
+.account-profile-label { margin: 0 0 3px; color: #7a886b; font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.account-email { margin: 4px 0 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.account-session-note { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--green-pale); color: var(--green-dark); font-size: 13px; }
 .account-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .account-error { margin: 0 10px; padding: 11px 13px; border: 1px solid #efc6bf; border-radius: 12px; background: #f9ebe8; color: #8f3f35; font-size: 13px; line-height: 1.45; }
 #clerk-sign-in { width: 100%; }

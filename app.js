@@ -130,13 +130,13 @@
     toast: (message) => showToast(message),
   };
 
-  async function persistAndToast(message = 'Guardado en este teléfono') {
+  async function persistAndToast(message = 'Guardado en este dispositivo') {
     try {
       await saveState();
       if (message) showToast(message);
     } catch (error) {
       console.error('No se pudo guardar MesaLista:', error);
-      showToast('No se pudo guardar. Revisa el espacio disponible en el teléfono.');
+      showToast('No se pudo guardar. Revisa el espacio disponible en el dispositivo.');
     }
   }
 
@@ -566,7 +566,7 @@
         ${salad ? '' : saladPicker(menu)}
         <div class="field"><label class="field-label" for="menu-ingredients">Ingredientes</label><textarea id="menu-ingredients" name="ingredients" placeholder="Un ingrediente por línea&#10;Ej. tomate&#10;cebolla&#10;queso" spellcheck="true">${escapeHTML(ingredientLines(menu))}</textarea><p class="field-help">Escríbelos sin cantidades, uno por línea o separados por comas. Si alguno es opcional, agrega <strong>(opcional)</strong> al final.</p></div>
         <div class="field"><label class="field-label" for="menu-recipe">Receta o notas <span class="muted">(opcional)</span></label><textarea id="menu-recipe" class="recipe-field" name="recipe" maxlength="5000" placeholder="¿Cómo lo preparas? Puedes escribirlo a tu manera…" spellcheck="true">${escapeHTML(menu?.recipe ?? '')}</textarea></div>
-        <div class="field"><label class="field-label" for="menu-media">Fotos o videos <span class="muted">(opcional)</span></label><input id="menu-media" name="media" type="file" accept="image/*,video/*" multiple aria-describedby="media-help"><p class="field-help" id="media-help">Elige uno o varios archivos de la galería. Se guardan solo en este teléfono.</p><ul class="media-pending" id="media-pending"></ul>${menu?.media?.length ? `<div><p class="field-label">Archivos guardados</p><ul class="media-existing-list" id="media-existing">${renderExistingMedia(menu)}</ul></div>` : ''}</div>
+        <div class="field"><label class="field-label" for="menu-media">Fotos o videos <span class="muted">(opcional)</span></label><input id="menu-media" name="media" type="file" accept="image/*,video/*" multiple aria-describedby="media-help"><p class="field-help" id="media-help">Elige uno o varios archivos de la galería. Se guardan solo en este dispositivo.</p><ul class="media-pending" id="media-pending"></ul>${menu?.media?.length ? `<div><p class="field-label">Archivos guardados</p><ul class="media-existing-list" id="media-existing">${renderExistingMedia(menu)}</ul></div>` : ''}</div>
         <div class="form-actions"><button class="button button-quiet" type="button" data-action="close-menu">Cancelar</button><button class="button button-primary" type="submit">${menu ? 'Guardar cambios' : 'Guardar menú'}</button></div>
       </form>
     </div>`;
@@ -945,7 +945,7 @@
     activeView = 'menus';
     menuView = isSalad(nextMenu) ? 'ensaladas' : 'menus';
     renderApp();
-    showToast(oldMenu ? 'Cambios guardados' : 'Menú guardado en este teléfono');
+    showToast(oldMenu ? 'Cambios guardados' : 'Menú guardado en este dispositivo');
     window.mesalistaSync?.changed();
     openMenuDetail(nextMenu.id);
   }
@@ -965,7 +965,7 @@
         console.error('No se pudo guardar el menú:', error);
         submit.disabled = false;
         submit.textContent = form.dataset.menuId ? 'Guardar cambios' : 'Guardar menú';
-        showToast('No se pudo guardar. Comprueba el espacio disponible en el teléfono.');
+        showToast('No se pudo guardar. Comprueba el espacio disponible en el dispositivo.');
       }
     }
     if (form.id === 'shopping-add-form') {

@@ -1,6 +1,6 @@
 # MesaLista
 
-Recetario PWA ligero para teléfono. No usa framework, servidor ni servicios externos: el código del sitio y los datos de cada usuario están separados.
+Recetario PWA ligero para dispositivos móviles. No usa framework, servidor ni servicios externos: el código del sitio y los datos de cada usuario están separados.
 
 ## Qué incluye
 
@@ -17,7 +17,7 @@ Recetario PWA ligero para teléfono. No usa framework, servidor ni servicios ext
 
 ## Datos y privacidad
 
-Los menús, el plan, las selecciones de despensa, la lista de compras y los archivos adjuntos se guardan en IndexedDB dentro del navegador del dispositivo. No se suben a GitHub ni a esta página web. Si se abre MesaLista en otro teléfono o se borra el almacenamiento del navegador, esos datos no aparecen allí. Fotos y videos usan el espacio del teléfono; los navegadores pueden limitarlo o pedir que se libere.
+Los menús, el plan, las selecciones de despensa, la lista de compras y los archivos adjuntos se guardan en IndexedDB dentro del navegador del dispositivo. No se suben a GitHub ni a esta página web. Si se abre MesaLista en otro dispositivo o se borra el almacenamiento del navegador, esos datos no aparecen allí. Fotos y videos usan el espacio del dispositivo; los navegadores pueden limitarlo o pedir que se libere.
 
 El despliegue en la nube publica solo la aplicación. Para sincronizar recetas y medios entre varios dispositivos haría falta añadir una cuenta y una base de datos remota (por ejemplo, Supabase) y configurar sus permisos. Eso requiere crear un proyecto remoto; no se guarda ninguna clave secreta en este sitio estático.
 
@@ -37,7 +37,7 @@ Luego abre `http://localhost:8000`. También puedes usar la extensión Live Serv
 2. En **Settings → Pages**, configura la publicación desde la rama principal y la carpeta raíz (`/`).
 3. En la configuración de Pages, agrega `mesalista.ebertlast.com` como dominio personalizado. El archivo `CNAME` ya usa ese subdominio.
 4. En Dongee, entra a **Dominios → Administrar DNS** (o a **Zone Editor** en cPanel) y crea un `CNAME`: nombre `mesalista`, destino `ebertlabs.github.io`. Deja el TTL predeterminado. Guarda y luego activa **Enforce HTTPS** en Pages cuando aparezca disponible.
-5. En el teléfono, visita `https://mesalista.ebertlast.com`. En Safari: **Compartir → Añadir a pantalla de inicio**. En Chrome: abre el menú y elige **Instalar aplicación** o **Añadir a pantalla de inicio**.
+5. En el dispositivo, visita `https://mesalista.ebertlast.com`. En Safari: **Compartir → Añadir a pantalla de inicio**. En Chrome: abre el menú y elige **Instalar aplicación** o **Añadir a pantalla de inicio**.
 
 GitHub Pages permite publicar el repositorio público con un dominio personalizado. Si más adelante prefieres mantener el código privado, Cloudflare Pages admite repositorios privados; en ese caso se usa el destino DNS que indique el proyecto de Cloudflare.
 
