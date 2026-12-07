@@ -426,11 +426,12 @@
     const rows = Array.from({ length: state.weeklyMenuCount }, (_, index) => {
       const entry = entries[index] ?? { day: displayDays[index % 7].key, menuId: '' };
       const currentDay = displayDays.find((day) => day.key === entry.day) ?? displayDays[index % 7];
+      const isToday = currentDay.key === dateKey(new Date());
       const usedElsewhere = new Set(entries.filter((_, otherIndex) => otherIndex !== index).map((item) => item.menuId).filter(Boolean));
       const options = platos().filter((menu) => !usedElsewhere.has(menu.id) || menu.id === entry.menuId).sort((a, b) => CATEGORIES.findIndex((item) => item.id === a.categories?.[0]) - CATEGORIES.findIndex((item) => item.id === b.categories?.[0]) || sortByName(a, b));
       const dayOptions = displayDays.map((day) => `<option value="${day.key}" ${day.key === currentDay.key ? 'selected' : ''}>${escapeHTML(day.name)} · ${escapeHTML(formatDate(day.date, { day: 'numeric', month: 'short' }))}</option>`).join('');
       const menuOptions = options.map((menu) => `<option value="${escapeHTML(menu.id)}" ${menu.id === entry.menuId ? 'selected' : ''}>${escapeHTML(menu.name)}</option>`).join('');
-      return `<div class="plan-row"><strong class="plan-number">Menú ${index + 1}</strong><div class="plan-slot"><label for="plan-day-${index}">Día</label><select id="plan-day-${index}" data-planner-day-index="${index}" aria-label="Día para el menú ${index + 1}">${dayOptions}</select></div><div class="plan-slot"><label for="plan-menu-${index}">Qué vas a preparar</label><select id="plan-menu-${index}" data-planner-menu="${index}" aria-label="Menú ${index + 1}" ${platos().length ? '' : 'disabled'}><option value="">Elegir menú</option>${menuOptions}</select></div></div>`;
+      return `<div class="plan-row${isToday ? ' is-today' : ''}"${isToday ? ' aria-current="date"' : ''}><strong class="plan-number">Menú ${index + 1}${isToday ? '<span class="today-badge">Hoy</span>' : ''}</strong><div class="plan-slot"><label for="plan-day-${index}">Día</label><select id="plan-day-${index}" data-planner-day-index="${index}" aria-label="Día para el menú ${index + 1}">${dayOptions}</select></div><div class="plan-slot"><label for="plan-menu-${index}">Qué vas a preparar</label><select id="plan-menu-${index}" data-planner-menu="${index}" aria-label="Menú ${index + 1}" ${platos().length ? '' : 'disabled'}><option value="">Elegir menú</option>${menuOptions}</select></div></div>`;
     }).join('');
     return `<div class="planner surface">
       <div class="planner-toolbar"><button class="week-switch" type="button" data-action="week-prev" aria-label="Ver semana anterior">‹</button><div class="week-range">${escapeHTML(range)}</div><button class="week-today" type="button" data-action="week-current">Esta semana</button><button class="week-switch" type="button" data-action="week-next" aria-label="Ver semana siguiente">›</button></div>
@@ -893,7 +894,7 @@
       entries[index].day = target.value;
       state.planner[weekKey] = entries;
       await persistAndToast('Día actualizado');
-      updateTodayMeals();
+      renderApp();
     }
     if (target.matches('[data-planner-menu]')) {
       const index = Number(target.dataset.plannerMenu);

@@ -109,8 +109,10 @@ p, li { text-wrap: pretty; }
 .weekly-count-field select { width: auto; min-width: 125px; min-height: 44px; padding: 8px 30px 8px 11px; border: 1px solid #d6dfd0; border-radius: 11px; background: #fffefa; color: var(--green-dark); font-size: 13px; font-weight: 700; }
 .weekly-count-controls { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .randomize-plan { white-space: nowrap; }
-.plan-row { display: grid; grid-template-columns: minmax(78px, .45fr) minmax(150px, .85fr) minmax(0, 1.55fr); align-items: center; gap: 12px; padding: 13px 0; border-top: 1px solid #eeefe8; }
-.plan-number { color: var(--green); font: 700 13px/1.2 Manrope, system-ui, sans-serif; }
+.plan-row { display: grid; grid-template-columns: minmax(78px, .45fr) minmax(150px, .85fr) minmax(0, 1.55fr); align-items: center; gap: 12px; margin-inline: -10px; padding: 13px 10px; border: 1px solid transparent; border-top-color: #eeefe8; border-radius: 14px; }
+.plan-row.is-today { background: var(--green-pale); border-color: #cbdcc5; box-shadow: inset 4px 0 0 var(--green); }
+.plan-number { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--green); font: 700 13px/1.2 Manrope, system-ui, sans-serif; }
+.today-badge { padding: 4px 7px; border-radius: 99px; background: var(--green); color: #fffefa; font-size: 9px; letter-spacing: .06em; text-transform: uppercase; }
 .day-label { display: flex; flex-direction: column; gap: 3px; }
 .day-label strong { font: 700 13px/1.2 Manrope, sans-serif; text-transform: capitalize; }
 .day-label span { color: var(--muted); font-size: 11px; }
