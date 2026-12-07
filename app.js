@@ -474,7 +474,7 @@
     return `<article class="menu-card">
       ${media ? `<img class="menu-card-image" src="${getMediaUrl(media)}" data-media-id="${media.id}" alt="" width="320" height="240" loading="lazy">` : '<div class="menu-card-image menu-card-placeholder" aria-hidden="true">◡</div>'}
       <div class="menu-card-body"><div class="menu-card-top">${categoryTags(menu)}<span class="menu-rating" aria-label="Preparado ${prepared} ${prepared === 1 ? 'vez' : 'veces'}">★ ${prepared}</span></div>
-        <h3><button class="menu-title-button" type="button" data-action="open-detail" data-id="${escapeHTML(menu.id)}">${escapeHTML(menu.name)}</button></h3><p class="menu-card-ingredients">${menu.ingredients?.length ? escapeHTML(menu.ingredients.slice(0, 4).join(' · ')) + (menu.ingredients.length > 4 ? '…' : '') : 'Aún sin ingredientes'}</p><div class="menu-card-foot"><span>${menu.ingredients?.length ?? 0} ingredientes</span><button class="menu-card-open" type="button" data-action="open-detail" data-id="${escapeHTML(menu.id)}">Ver menú <span class="menu-card-arrow" aria-hidden="true">↗</span></button></div>
+        <h3><button class="menu-title-button" type="button" data-action="open-detail" data-id="${escapeHTML(menu.id)}">${escapeHTML(menu.name)}</button></h3><p class="menu-card-ingredients">${menu.ingredients?.length ? escapeHTML(menu.ingredients.slice(0, 4).join(' · ')) + (menu.ingredients.length > 4 ? '…' : '') : 'Aún sin ingredientes'}</p><div class="menu-card-foot"><span>${menu.ingredients?.length ?? 0} ingredientes</span><button class="menu-card-open" type="button" data-action="open-detail" data-id="${escapeHTML(menu.id)}">${isSalad(menu) ? 'Ver ensalada' : 'Ver menú'} <span class="menu-card-arrow" aria-hidden="true">↗</span></button></div>
       </div>
     </article>`;
   }
@@ -487,7 +487,7 @@
     if (!menus.length) {
       const hasAnyMenu = (menuView === 'ensaladas' ? ensaladas() : platos()).length > 0;
       const kind = menuView === 'ensaladas' ? 'ensalada' : 'plato';
-      return `<div class="empty-state"><div class="empty-illustration" aria-hidden="true">${hasAnyMenu ? '⌕' : '✿'}</div><h3>${hasAnyMenu ? 'No encontramos resultados' : 'Tu recetario empieza aquí'}</h3><p>${hasAnyMenu ? 'Prueba con otra categoría o palabra.' : (kind === 'ensalada' ? 'Crea tu primera ensalada y luego podrás combinarla con tus menús.' : 'Guarda ese desayuno, almuerzo, cena o antojo que siempre quieres volver a preparar.')}</p>${hasAnyMenu ? '' : `<button class="button button-primary" type="button" data-action="new-menu" data-kind="${kind}">＋ Crear primer ${kind === 'ensalada' ? 'ensalada' : 'menú'}</button>`}</div>`;
+      return `<div class="empty-state"><div class="empty-illustration" aria-hidden="true">${hasAnyMenu ? '⌕' : '✿'}</div><h3>${hasAnyMenu ? 'No encontramos resultados' : 'Tu recetario empieza aquí'}</h3><p>${hasAnyMenu ? 'Prueba con otra categoría o palabra.' : (kind === 'ensalada' ? 'Crea tu primera ensalada y luego podrás combinarla con tus menús.' : 'Guarda ese desayuno, almuerzo, cena o antojo que siempre quieres volver a preparar.')}</p>${hasAnyMenu ? '' : `<button class="button button-primary" type="button" data-action="new-menu" data-kind="${kind}">＋ ${kind === 'ensalada' ? 'Crear primera ensalada' : 'Crear primer menú'}</button>`}</div>`;
     }
     return `<div class="menu-grid">${menus.map(menuCard).join('')}</div>`;
   }
@@ -601,13 +601,13 @@
     content.innerHTML = `<div class="dialog-content">
       <div class="dialog-topline dialog-topline-form"><div><p class="eyebrow">${menu ? 'Actualizar tu colección' : 'Algo rico empieza aquí'}</p><h2 id="menu-dialog-title">${menu ? `Editar ${itemLabel}` : (salad ? 'Nueva ensalada' : 'Nuevo menú')}</h2></div><button class="icon-button" type="button" data-action="close-menu" aria-label="Cerrar formulario">×</button></div>
       <form id="menu-form" class="form-stack" data-menu-id="${escapeHTML(menu?.id ?? '')}" data-kind="${salad ? 'ensalada' : 'plato'}">
-        <div class="field"><label class="field-label" for="menu-name">Nombre de ${salad ? 'la ensalada' : 'el menú'} <span aria-hidden="true">*</span></label><input id="menu-name" name="name" type="text" maxlength="80" value="${escapeHTML(menu?.name ?? '')}" placeholder="${salad ? 'Ej. Ensalada de tomate' : 'Ej. Arepas con queso'}" required autofocus></div>
+        <div class="field"><label class="field-label" for="menu-name">${salad ? 'Nombre de la ensalada' : 'Nombre del menú'} <span aria-hidden="true">*</span></label><input id="menu-name" name="name" type="text" maxlength="80" value="${escapeHTML(menu?.name ?? '')}" placeholder="${salad ? 'Ej. Ensalada de tomate' : 'Ej. Arepas con queso'}" required autofocus></div>
         ${salad ? '' : `<fieldset class="field"><legend class="field-label">¿Para qué momentos sirve?</legend><div class="check-grid">${CATEGORIES.map((item) => `<label class="check-chip"><input type="checkbox" name="categories" value="${item.id}" ${(menu?.categories ?? ['almuerzo']).includes(item.id) ? 'checked' : ''}><span>${item.label}</span></label>`).join('')}</div><p class="field-help">Puedes marcar varios: un plato puede servir para desayuno y almuerzo.</p></fieldset>`}
         ${salad ? '' : saladPicker(menu)}
         <div class="field"><label class="field-label" for="menu-ingredients">Ingredientes</label><textarea id="menu-ingredients" name="ingredients" placeholder="Un ingrediente por línea&#10;Ej. tomate&#10;cebolla&#10;queso" spellcheck="true">${escapeHTML(ingredientLines(menu))}</textarea><p class="field-help">Escríbelos sin cantidades, uno por línea o separados por comas. Si alguno es opcional, agrega <strong>(opcional)</strong> al final.</p></div>
         <div class="field"><label class="field-label" for="menu-recipe">Receta o notas <span class="muted">(opcional)</span></label><textarea id="menu-recipe" class="recipe-field" name="recipe" maxlength="5000" placeholder="¿Cómo lo preparas? Puedes escribirlo a tu manera…" spellcheck="true">${escapeHTML(menu?.recipe ?? '')}</textarea></div>
         <div class="field"><label class="field-label" for="menu-media">Fotos o videos <span class="muted">(opcional)</span></label><input id="menu-media" name="media" type="file" accept="image/*,video/*" multiple aria-describedby="media-help"><p class="field-help" id="media-help">Elige uno o varios archivos de la galería. Se guardan solo en este dispositivo.</p><ul class="media-pending" id="media-pending"></ul>${menu?.media?.length ? `<div><p class="field-label">Archivos guardados</p><ul class="media-existing-list" id="media-existing">${renderExistingMedia(menu)}</ul></div>` : ''}</div>
-        <div class="form-actions"><button class="button button-quiet" type="button" data-action="close-menu">Cancelar</button><button class="button button-primary" type="submit">${menu ? 'Guardar cambios' : 'Guardar menú'}</button></div>
+        <div class="form-actions"><button class="button button-quiet" type="button" data-action="close-menu">Cancelar</button><button class="button button-primary" type="submit">${menu ? 'Guardar cambios' : (salad ? 'Guardar ensalada' : 'Guardar menú')}</button></div>
       </form>
     </div>`;
     menuDialog.showModal();
@@ -1014,7 +1014,7 @@
     activeView = 'menus';
     menuView = isSalad(nextMenu) ? 'ensaladas' : 'menus';
     renderApp();
-    showToast(oldMenu ? 'Cambios guardados' : 'Menú guardado en este dispositivo');
+    showToast(oldMenu ? 'Cambios guardados' : (isSalad(nextMenu) ? 'Ensalada guardada en este dispositivo' : 'Menú guardado en este dispositivo'));
     window.mesalistaSync?.changed();
     openMenuDetail(nextMenu.id);
   }
@@ -1031,9 +1031,11 @@
       try {
         await submitMenuForm(form);
       } catch (error) {
-        console.error('No se pudo guardar el menú:', error);
+        console.error(`No se pudo guardar ${form.dataset.kind === 'ensalada' ? 'la ensalada' : 'el menú'}:`, error);
         submit.disabled = false;
-        submit.textContent = form.dataset.menuId ? 'Guardar cambios' : 'Guardar menú';
+        submit.textContent = form.dataset.menuId
+          ? 'Guardar cambios'
+          : (form.dataset.kind === 'ensalada' ? 'Guardar ensalada' : 'Guardar menú');
         showToast('No se pudo guardar. Comprueba el espacio disponible en el dispositivo.');
       }
     }
