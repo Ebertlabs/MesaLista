@@ -143,17 +143,39 @@
     if (navigator.share) {
       try {
         await navigator.share({ title: 'MesaLista', text, url });
-        return;
+        return 'shared';
       } catch (error) {
-        if (error?.name === 'AbortError') return;
+        if (error?.name === 'AbortError') return 'cancelled';
       }
     }
     try {
       await navigator.clipboard.writeText(url);
       toast('Enlace copiado. Pégalo donde quieras.');
+      return 'copied';
     } catch {
-      toast('No se pudo copiar el enlace.');
+      return 'manual';
     }
+  }
+
+  function mostrarEnlaceManual(result, url) {
+    result.replaceChildren();
+    const field = document.createElement('span');
+    field.className = 'account-link-field';
+    const label = document.createElement('span');
+    label.textContent = 'Tu enlace está listo:';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.value = url;
+    input.readOnly = true;
+    input.setAttribute('aria-label', 'Enlace de invitación');
+    const copy = document.createElement('button');
+    copy.className = 'button button-soft button-small';
+    copy.type = 'button';
+    copy.dataset.account = 'copy-invite';
+    copy.textContent = 'Copiar enlace';
+    field.append(label, input, copy);
+    result.append(field);
+    input.addEventListener('focus', () => input.select());
   }
 
   // Botón "Enviar enlace" del detalle de un menú.
@@ -435,12 +457,30 @@
       await mostrarPapelera();
       return;
     }
+    if (action === 'copy-invite') {
+      const input = result?.querySelector('input');
+      if (!input) return;
+      try {
+        await navigator.clipboard.writeText(input.value);
+        toast('Enlace copiado. Pégalo donde quieras.');
+      } catch {
+        input.focus();
+        input.select();
+        const label = result?.querySelector('.account-link-field > span');
+        if (label) label.textContent = 'Mantén pulsado el enlace para copiarlo:';
+      }
+      return;
+    }
     if (action === 'invite') {
       if (result) result.textContent = 'Creando enlace…';
       try {
         const url = await window.mesalistaSync.crearInvitacion();
-        if (result) result.textContent = '';
-        await compartirEnlace(url, 'Entra a mi recetario de MesaLista para compartir los menús.');
+        const outcome = await compartirEnlace(url, 'Entra a mi recetario de MesaLista para compartir los menús.');
+        if (!result) return;
+        const syncStatus = content.querySelector('#sync-status');
+        if (syncStatus) syncStatus.textContent = 'Enlace creado. Los cambios pendientes se sincronizarán después.';
+        if (outcome === 'manual') mostrarEnlaceManual(result, url);
+        else result.textContent = '';
       } catch (error) {
         if (result) result.textContent = `No se pudo crear el enlace: ${error.message}`;
       }

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mesalista-shell-v21';
+const CACHE_NAME = 'mesalista-shell-v23';
 const APP_FILES = [
   './',
   './index.html',

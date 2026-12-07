@@ -363,6 +363,9 @@ fieldset.field legend { padding: 0; }
 .account-email { margin: 4px 0 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .account-session-note { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--green-pale); color: var(--green-dark); font-size: 13px; }
 .account-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.account-link-field { display: grid; gap: 8px; width: 100%; padding: 11px; border: 1px solid var(--line); border-radius: 12px; background: #f2f5ed; }
+.account-link-field > span { color: var(--green-dark); font-weight: 700; }
+.account-link-field input { width: 100%; min-width: 0; min-height: 44px; padding: 9px 10px; border: 1px solid #d6dfd0; border-radius: 10px; background: #fffefa; color: var(--ink); font-size: 12px; }
 .account-error { margin: 0 10px; padding: 11px 13px; border: 1px solid #efc6bf; border-radius: 12px; background: #f9ebe8; color: #8f3f35; font-size: 13px; line-height: 1.45; }
 #clerk-sign-in { width: 100%; }
 

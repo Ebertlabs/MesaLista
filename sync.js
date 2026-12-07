@@ -191,8 +191,12 @@
   }
 
   async function crearInvitacion() {
-    // Primero se sube lo local para que la persona que entre vea los menús actuales.
-    await sync();
+    // Intentamos subir lo local, pero un fallo temporal de menú o foto no debe impedir invitar.
+    try {
+      await sync();
+    } catch (error) {
+      console.warn('La invitación continuará sin terminar la sincronización:', error);
+    }
     const { code } = await api().apiFetch('/hogar/invitacion', { method: 'POST' });
     return enlace('invitacion', code);
   }
