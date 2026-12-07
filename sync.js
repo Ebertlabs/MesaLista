@@ -93,7 +93,8 @@
       try {
         await api().apiFetch(`/menus/${id}`, { method: 'DELETE' });
       } catch (error) {
-        if (!String(error.message).includes('404')) throw error;
+        // 404 = el servidor ya no tiene ese menú (o ya está en la papelera): el borrado ya está hecho.
+        if (error.status !== 404) throw error;
       }
       meta.borrados = meta.borrados.filter((item) => item !== id);
       writeMeta(meta);
@@ -265,7 +266,7 @@
       if (tipo === 'invitacion') await aceptarInvitacion(code);
       else await aceptarMenu(code);
     } catch (error) {
-      store().toast(error.message?.includes('404') ? 'Ese enlace ya no es válido.' : 'No se pudo aceptar el enlace. Intenta de nuevo.');
+      store().toast(error.status === 404 ? 'Ese enlace ya no es válido.' : 'No se pudo aceptar el enlace. Intenta de nuevo.');
     }
   }
 
