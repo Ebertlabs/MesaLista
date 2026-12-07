@@ -4,17 +4,17 @@ Este archivo es la memoria compartida entre chats. Léelo completo antes de hace
 
 ## Proyecto
 
-- **Qué es:** recetario PWA para teléfono (HTML, CSS y JavaScript sin framework). Menús, ensaladas, plan semanal, despensa, lista de compras y ruleta.
+- **Qué es:** recetario PWA para dispositivos móviles (HTML, CSS y JavaScript sin framework). Menús, ensaladas, plan semanal, despensa, lista de compras y ruleta.
 - **Carpeta local:** `C:\dev\MesaLista`
 - **Repositorio:** `Ebertlabs/MesaLista` (público, rama `main`), vinculado con `gh` (cuenta `ebertlast`).
 - **Sitio publicado:** `https://mesalista.ebertlast.com` (GitHub Pages, HTTPS forzado).
-- **Datos:** menús, plan, despensa y compras se guardan en IndexedDB del navegador de cada teléfono. No se sincronizan con nada.
+- **Datos:** menús, plan, despensa y compras se guardan en IndexedDB del navegador de cada dispositivo. No se sincronizan con nada.
 
 ## Reglas de trabajo
 
 1. Al iniciar un chat, leer este archivo y `CLAUDE.md` antes de tocar código.
 2. Cada cambio relevante se documenta aquí con fecha, qué cambió y por qué. Así el contexto no se pierde entre chats.
-3. Cada cambio en `app.js`, `styles.css` o `index.html` debe ir acompañado de subir `CACHE_NAME` en `sw.js` (`mesalista-shell-vN`). El service worker sirve primero la copia guardada, y sin ese cambio los teléfonos no ven la versión nueva. La versión nueva no se activa sola: aparece un aviso "Hay una versión nueva" con el botón *Actualizar* (desde v3).
+3. Cada cambio en `app.js`, `styles.css` o `index.html` debe ir acompañado de subir `CACHE_NAME` en `sw.js` (`mesalista-shell-vN`). El service worker sirve primero la copia guardada, y sin ese cambio los dispositivos no ven la versión nueva. La versión nueva no se activa sola: aparece un aviso "Hay una versión nueva" con el botón *Actualizar* (desde v3).
 4. No guardar datos personales (nombres, correos, claves) en el repositorio ni en este archivo.
 5. Para subir cambios: la carpeta `C:\dev\MesaLista` es un repo git vinculado a `origin` (`https://github.com/Ebertlabs/MesaLista.git`, rama `main`). Revisar `git status`, agregar solo los archivos que cambiaron, hacer commit y `git push origin main`. Nunca usar `git reset --hard` ni `git checkout --` sobre esta carpeta: borraría cambios locales sin aviso.
    - `gh` está en `C:\Program Files\GitHub CLI\gh.exe` (no está en el PATH).
@@ -60,8 +60,8 @@ Reglas nuevas:
 - **Aviso de instalación para iOS:** Safari no permite un aviso automático. Propuesta: banner propio en Safari de iPhone con los pasos *Compartir → Añadir a pantalla de inicio*, con opción de cerrarlo.
 - **Compartir e importar (opción 1 de compartir):** implementado en `app.js` como archivos `mesalista-share` (JSON con fotos en base64). Pendiente: probar en navegador e iPhone. Limitaciones: no incluye plan, despensa ni compras; si un menú ya existe (mismo id), se omite y no se actualiza.
 - **Respaldo completo:** el botón Exportar de Menús guarda menús y ensaladas, pero no plan ni despensa. Falta incluirlos.
-- **Nube (Railway + R2 + Clerk), pendiente de activar:** el código está listo, pero `API_URL` en `auth.js` sigue vacía, así que la app no llama a la API. Falta: poner la URL de Railway, probar con una cuenta real de Clerk en `mesalista.ebertlast.com`, y probar la subida de fotos (R2 solo se puede probar en Railway con sesión).
-- **Pendiente de la nube:** videos (solo se suben imágenes JPG, PNG y WebP; los videos se quedan en el teléfono), resolución de conflictos fina (hoy gana el último cambio que llega al servidor), y sincronizar plan, despensa y compras (hoy solo se sincronizan menús y ensaladas).
+- **Nube (Railway + R2 + Clerk), activada en código:** `API_URL` en `auth.js` apunta a `https://mesalista-production-36965957.up.railway.app` (`/health` responde y `/menus` sin sesión da 401). Falta: probar con una cuenta real de Clerk en `mesalista.ebertlast.com` y probar la subida de fotos a R2 con sesión.
+- **Pendiente de la nube:** videos (solo se suben imágenes JPG, PNG y WebP; los videos se quedan en el dispositivo), resolución de conflictos fina (hoy gana el último cambio que llega al servidor), y sincronizar plan, despensa y compras (hoy solo se sincronizan menús y ensaladas).
 - **Textos de Clerk:** el panel de inicio de sesión ya sale en español; revisar que los mensajes de error también.
 - **Privacidad del repo:** el repo es público. Cloudflare Pages permite repos privados si se quiere cambiar.
 
@@ -94,7 +94,8 @@ Reglas nuevas:
 - Backend: `app/storage.py` (cliente de R2 con boto3) y dos rutas en `app/main.py`: `POST /fotos` (JPG, PNG o WebP, máximo 5 MB, guarda bajo el hogar del usuario y devuelve URL firmada de 1 hora) y `GET /fotos/{hogar}/{nombre}` (solo para miembros del hogar). Sin cambios de base de datos. 11 pruebas pasan con almacenamiento simulado; la subida real a R2 no se ha probado aún. Falta probarla en Railway con una sesión de Clerk, que la app todavía no tiene.
 - Inicio de sesión con Clerk en la app: botón de cuenta en la cabecera que abre un diálogo. Clerk JS se carga desde `central-mayfly-846.clerk.accounts.dev` (instancia de desarrollo, `pk_test_`). Nuevo `auth.js`, independiente de `app.js`. Expone `window.mesalistaAuth` con `getToken` y `apiFetch`. Botón *Probar conexión con la API* llama a `/me`, pero solo aparece cuando `API_URL` en `auth.js` tiene la dirección de Railway (hoy vacía). Service worker en `mesalista-shell-v9`. Probado en local: el diálogo muestra el inicio de sesión. Pendiente: probar entrar con una cuenta real en `mesalista.ebertlast.com`, traducir el panel de Clerk al español y pasar a una instancia de producción de Clerk antes de usarlo en serio.
 - Se ajustó el diálogo de Clerk para eliminar la tarjeta interna duplicada y se cargó la localización oficial `es-ES` de `@clerk/localizations`. El SDK bloqueaba el login por usar Core 2 (`clerk-js` 5), así que se fijó Core 3 (`@clerk/clerk-js` 6.50.1) y su UI compatible 1.47.2; también se agregaron alertas visibles para errores de Clerk. Service worker actualizado a `mesalista-shell-v11`. Verificado en navegador local con Clerk 6.50.1.
+- El panel autenticado ahora muestra la foto o iniciales, el nombre y el correo principal de Clerk, y el botón de la cabecera refleja el avatar del usuario. Los textos actuales de la app usan la palabra dispositivo. Service worker actualizado a `mesalista-shell-v14`.
 - Nube de menús y compartir (2026-12-07). Backend: tablas `menus`, `menu_photos`, `household_invites`, `menu_shares` y columna `users.active_household_id` (migración `b7c2d9e41f03`). Rutas en `app/nube.py`: `GET/PUT/DELETE /menus`, `POST /hogar/invitacion`, `POST /invitaciones/{código}/aceptar`, `POST /menus/{id}/compartir`, `POST /compartidos/{código}/aceptar`. Decisiones: unirse a un hogar copia los menús propios de la persona al hogar nuevo (ids nuevos); compartir un menú copia también sus ensaladas (`allSalads` se vuelve lista fija); el acceso a una foto se comprueba con la fila `menu_photos` del hogar. 21 pruebas del backend pasan. Migración probada en SQLite (subir, bajar y subir).
   Frontend: `sync.js` nuevo (sube cambios, baja cambios, sube fotos pendientes, descarga fotos que faltan, enlaces de invitación y de menú). `app.js` solo tiene ganchos (`window.mesalistaStore`, avisos al guardar, borrar, marcar preparado e importar) y el botón *Enviar enlace* en el detalle. `auth.js`: panel con *Sincronizar ahora* e *Invitar a mi hogar*. Service worker en `mesalista-shell-v12` (la rama tenía v11 al tocar el archivo; se subió una vez más).
   Probado de punta a punta en navegador contra la API local con sesión simulada (sin Clerk): subida de menú, bajada de cambios de otra persona, borrado, invitación aceptada, y enlace de un menú aceptado. No probado: subida de fotos a R2 y el inicio de sesión real.
-- Nota para la primera actualización: los teléfonos con la v2 todavía no tienen el banner. La v3 se instala en espera y se activa al cerrar la app por completo; después, los avisos aparecen solos.
+- Nota para la primera actualización: los dispositivos con la v2 todavía no tienen el banner. La v3 se instala en espera y se activa al cerrar la app por completo; después, los avisos aparecen solos.

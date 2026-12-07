@@ -2,7 +2,7 @@
 // la app sigue funcionando con sus datos locales.
 (() => {
   // Dirección de la API en Railway, sin barra final. Vacía = todavía no hay API conectada.
-  const API_URL = '';
+  const API_URL = 'https://mesalista-production-36965957.up.railway.app';
 
   const button = document.querySelector('#account-button');
   const dialog = document.querySelector('#account-dialog');
@@ -13,6 +13,7 @@
   let clerkPromise = null;
   let signInMount = null;
   let wasSignedIn = false;
+  const signedOutButtonContent = [...button.childNodes].map((node) => node.cloneNode(true));
   const clerkAppearance = {
     elements: {
       rootBox: { width: '100%' },
@@ -69,9 +70,11 @@
       const signed = Boolean(clerk.user);
       if (signed && !wasSignedIn) window.mesalistaSync?.onSignedIn();
       wasSignedIn = signed;
+      updateAccountButton(clerk.user);
       if (dialog.open) render();
     });
     wasSignedIn = Boolean(clerk.user);
+    updateAccountButton(clerk.user);
     if (wasSignedIn) window.mesalistaSync?.onSignedIn();
     else if (window.mesalistaSync?.hayEnlacePendiente()) dialog.showModal();
     return clerk;
@@ -112,7 +115,7 @@
     window.mesalistaStore?.toast(message);
   }
 
-  // Abre el enlace con el menú de compartir del teléfono, o lo copia si el navegador no lo permite.
+  // Abre el enlace con el menú de compartir del dispositivo, o lo copia si el navegador no lo permite.
   async function compartirEnlace(url, text) {
     if (navigator.share) {
       try {
@@ -153,6 +156,76 @@
   function unmountSignIn() {
     if (signInMount && clerk) clerk.unmountSignIn(signInMount);
     signInMount = null;
+  }
+
+  function getUserName(user) {
+    return user?.fullName?.trim()
+      || [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim()
+      || user?.username?.trim()
+      || user?.primaryEmailAddress?.emailAddress?.split('@')[0]
+      || 'Tu cuenta';
+  }
+
+  function getUserEmail(user) {
+    return user?.primaryEmailAddress?.emailAddress
+      || user?.emailAddresses?.[0]?.emailAddress
+      || '';
+  }
+
+  function getUserInitials(name) {
+    return name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+  }
+
+  function updateAccountButton(user) {
+    button.replaceChildren();
+    button.classList.toggle('is-signed-in', Boolean(user));
+    if (!user) {
+      button.append(...signedOutButtonContent.map((node) => node.cloneNode(true)));
+      button.setAttribute('aria-label', 'Cuenta e inicio de sesión');
+      button.removeAttribute('title');
+      return;
+    }
+
+    const name = getUserName(user);
+    button.setAttribute('aria-label', `Abrir cuenta de ${name}`);
+    button.title = name;
+    if (user.imageUrl) {
+      const image = document.createElement('img');
+      image.src = user.imageUrl;
+      image.alt = '';
+      image.referrerPolicy = 'no-referrer';
+      image.addEventListener('error', () => {
+        image.replaceWith(createButtonInitials(name));
+      }, { once: true });
+      button.append(image);
+      return;
+    }
+
+    button.append(createButtonInitials(name));
+  }
+
+  function createButtonInitials(name) {
+    const initials = document.createElement('span');
+    initials.className = 'account-button-initials';
+    initials.setAttribute('aria-hidden', 'true');
+    initials.textContent = getUserInitials(name);
+    return initials;
+  }
+
+  function escapeHTML(value) {
+    const element = document.createElement('span');
+    element.textContent = String(value ?? '');
+    return element.innerHTML;
+  }
+
+  function escapeAttribute(value) {
+    return String(value ?? '').replace(/[&"'<>]/g, (character) => ({
+      '&': '&amp;',
+      '"': '&quot;',
+      "'": '&#39;',
+      '<': '&lt;',
+      '>': '&gt;',
+    })[character]);
   }
 
   function getClerkErrorMessage(error) {
@@ -225,11 +298,23 @@
       return;
     }
 
+    updateAccountButton(instance.user);
     if (instance.user) {
       unmountSignIn();
+      const user = instance.user;
+      const name = getUserName(user);
+      const email = getUserEmail(user);
+      const initials = getUserInitials(name);
       content.innerHTML = `<div class="account-panel">
-        <h2 id="account-title">Cuenta</h2>
-        <p>Tienes la sesión iniciada en este teléfono.</p>
+        <div class="account-profile">
+          ${user.imageUrl ? `<img class="account-avatar" src="${escapeAttribute(user.imageUrl)}" alt="" referrerpolicy="no-referrer">` : `<span class="account-avatar account-avatar-fallback" aria-hidden="true">${escapeHTML(initials)}</span>`}
+          <div class="account-profile-copy">
+            <p class="account-profile-label">Sesión iniciada</p>
+            <h2 id="account-title">${escapeHTML(name)}</h2>
+            ${email ? `<p class="account-email">${escapeHTML(email)}</p>` : ''}
+          </div>
+        </div>
+        <p class="account-session-note">Tu cuenta está conectada en este dispositivo.</p>
         ${API_URL ? `<p id="sync-status" class="muted small-text" role="status">${window.mesalistaSync?.status() || 'Sin sincronizar todavía'}</p>
         <div class="account-actions">
           <button class="button button-soft" type="button" data-account="sync-now">Sincronizar ahora</button>
@@ -241,6 +326,13 @@
         </div>
         <p id="account-result" class="muted small-text" role="status"></p>
       </div>`;
+      content.querySelector('.account-avatar[src]')?.addEventListener('error', (event) => {
+        const fallback = document.createElement('span');
+        fallback.className = 'account-avatar account-avatar-fallback';
+        fallback.setAttribute('aria-hidden', 'true');
+        fallback.textContent = initials;
+        event.currentTarget.replaceWith(fallback);
+      }, { once: true });
       return;
     }
 
