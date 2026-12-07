@@ -215,6 +215,18 @@
     store().toast(menus.length === 1 ? 'Menú agregado a tu colección' : `${menus.length} menús agregados a tu colección`);
   }
 
+  // Papelera: menús borrados que todavía se pueden recuperar (7 días).
+  async function listarPapelera() {
+    const { menus } = await api().apiFetch('/menus/papelera');
+    return menus;
+  }
+
+  async function restaurarMenu(menuId) {
+    await api().apiFetch(`/menus/${menuId}/restaurar`, { method: 'POST' });
+    // El menú vuelve con un cambio nuevo; la sincronización lo baja y, si hacía falta, sus fotos.
+    await sync();
+  }
+
   // Enlaces que llegan por URL: ?invitacion=... o ?compartido=...
   function enlaceDeEntrada() {
     const params = new URLSearchParams(window.location.search);
@@ -270,6 +282,8 @@
     onSignedIn,
     crearInvitacion,
     compartirMenu,
+    listarPapelera,
+    restaurarMenu,
     hayEnlacePendiente: () => Boolean(sessionStorage.getItem(PENDING_LINK_KEY)),
     status: () => lastSyncText,
   };

@@ -360,3 +360,7 @@ fieldset.field legend { padding: 0; }
 .account-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .account-error { margin: 0 10px; padding: 11px 13px; border: 1px solid #efc6bf; border-radius: 12px; background: #f9ebe8; color: #8f3f35; font-size: 13px; line-height: 1.45; }
 #clerk-sign-in { width: 100%; }
+
+/* Papelera de menús */
+.trash-list { display: grid; gap: 10px; margin-top: 4px; }
+.trash-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }

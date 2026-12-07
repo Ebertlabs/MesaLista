@@ -59,6 +59,8 @@ class Menu(Base):
     data: Mapped[str] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
     deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Cuándo entró a la papelera. Pasados 7 días se borra de verdad (ver papelera.py).
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class MenuPhoto(Base):

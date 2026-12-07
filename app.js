@@ -745,7 +745,7 @@
     }
     if (action === 'delete-menu') {
       const menu = state.menus.find((item) => item.id === id);
-      if (menu && window.confirm(`¿Eliminar “${menu.name}” de tu colección?`)) {
+      if (menu && window.confirm(`¿Eliminar “${menu.name}” de tu colección? Si tienes sesión iniciada, lo puedes recuperar 7 días desde la papelera.`)) {
         state.menus = state.menus.filter((item) => item.id !== id);
         removeMenuFromPlanner(id);
         for (const other of state.menus) other.saladIds = (other.saladIds ?? []).filter((saladId) => saladId !== id);

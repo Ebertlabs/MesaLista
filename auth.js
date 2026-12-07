@@ -319,7 +319,9 @@
         <div class="account-actions">
           <button class="button button-soft" type="button" data-account="sync-now">Sincronizar ahora</button>
           <button class="button button-soft" type="button" data-account="invite">Invitar a mi hogar</button>
-        </div>` : ''}
+          <button class="button button-quiet" type="button" data-account="trash">Papelera de menús</button>
+        </div>
+        <div id="trash-list" class="trash-list" hidden></div>` : ''}
         <div class="account-actions">
           ${API_URL ? '<button class="button button-quiet" type="button" data-account="test-api">Probar conexión con la API</button>' : ''}
           <button class="button button-quiet" type="button" data-account="sign-out">Cerrar sesión</button>
@@ -350,6 +352,29 @@
     });
   }
 
+  async function mostrarPapelera() {
+    const list = content.querySelector('#trash-list');
+    if (!list) return;
+    list.hidden = false;
+    list.innerHTML = '<p class="muted small-text">Cargando papelera…</p>';
+    try {
+      const menus = await window.mesalistaSync.listarPapelera();
+      if (!menus.length) {
+        list.innerHTML = '<p class="muted small-text">La papelera está vacía. Los menús borrados se guardan 7 días.</p>';
+        return;
+      }
+      list.innerHTML = menus.map((menu) => {
+        const vence = new Date(menu.vence_at).toLocaleDateString('es', { day: 'numeric', month: 'short' });
+        return `<div class="trash-item" data-id="${escapeHTML(menu.id)}">
+          <div><strong>${escapeHTML(menu.name || 'Sin nombre')}</strong><span class="muted small-text"> · se borra el ${escapeHTML(vence)}</span></div>
+          <button class="button button-soft button-small" type="button" data-account="restore">Recuperar</button>
+        </div>`;
+      }).join('');
+    } catch {
+      list.innerHTML = '<p class="muted small-text">No se pudo cargar la papelera. Revisa tu conexión.</p>';
+    }
+  }
+
   async function handleAction(event) {
     const action = event.target.closest('[data-account]')?.dataset.account;
     if (!action) return;
@@ -369,6 +394,22 @@
         // sync.js ya muestra el estado en #sync-status.
       }
       await render();
+      return;
+    }
+    if (action === 'trash') {
+      await mostrarPapelera();
+      return;
+    }
+    if (action === 'restore') {
+      const id = event.target.closest('[data-id]')?.dataset.id;
+      if (!id) return;
+      try {
+        await window.mesalistaSync.restaurarMenu(id);
+        toast('Menú recuperado');
+      } catch (error) {
+        toast('No se pudo recuperar el menú. Revisa tu conexión.');
+      }
+      await mostrarPapelera();
       return;
     }
     if (action === 'invite') {

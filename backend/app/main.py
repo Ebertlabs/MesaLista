@@ -1,5 +1,7 @@
 """API de MesaLista: salud, sesión, hogares, fotos y sincronización de menús."""
 
+import asyncio
+import logging
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -12,21 +14,46 @@ from sqlalchemy.orm import Session
 from app import storage
 from app.auth import require_clerk_id
 from app.config import cors_origins
-from app.db import Base, engine, get_session
+from app.db import Base, SessionLocal, engine, get_session
 from app.models import Household, MenuPhoto
 from app.nube import router as nube_router
+from app.papelera import purgar_vencidos
 from app.services import current_user, ensure_household, member_ids
+
+logger = logging.getLogger("mesalista")
 
 # Tipos y tamaño máximo de foto. La app reduce las fotos antes de subirlas.
 PHOTO_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 PHOTO_MAX_BYTES = 5 * 1024 * 1024
 
 
+PURGE_EVERY_SECONDS = 3600
+
+
+def _purge_once() -> int:
+    with SessionLocal() as session:
+        return purgar_vencidos(session)
+
+
+async def _purge_loop() -> None:
+    # Borra de verdad los menús que cumplieron 7 días en la papelera: al arrancar y cada hora.
+    while True:
+        try:
+            borrados = await asyncio.to_thread(_purge_once)
+            if borrados:
+                logger.info("Papelera: %s menús borrados definitivamente.", borrados)
+        except Exception:
+            logger.exception("Falló la limpieza de la papelera.")
+        await asyncio.sleep(PURGE_EVERY_SECONDS)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     # Las migraciones de Alembic son la vía oficial; esto solo asegura tablas en desarrollo.
     Base.metadata.create_all(bind=engine)
+    purge_task = asyncio.create_task(_purge_loop())
     yield
+    purge_task.cancel()
 
 
 app = FastAPI(title="MesaLista API", version="0.2.0", lifespan=lifespan)

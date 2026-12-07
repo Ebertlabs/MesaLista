@@ -45,6 +45,11 @@ def put_photo(key: str, data: bytes, content_type: str) -> None:
     _client().put_object(Bucket=bucket_name(), Key=key, Body=data, ContentType=content_type)
 
 
+def delete_photo(key: str) -> None:
+    # Borrar un objeto que ya no existe no es error en R2.
+    _client().delete_object(Bucket=bucket_name(), Key=key)
+
+
 def photo_url(key: str) -> str:
     return _client().generate_presigned_url(
         "get_object",

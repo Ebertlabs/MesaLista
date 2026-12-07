@@ -12,12 +12,14 @@ from sqlalchemy.orm import Session
 from app.auth import require_clerk_id
 from app.db import get_session
 from app.models import Household, HouseholdInvite, HouseholdMember, Menu, MenuPhoto, MenuShare
+from app.papelera import DIAS_EN_PAPELERA, fecha_limite
 from app.services import as_utc, current_user, ensure_household, member_ids, require_member, utc_now
 
 router = APIRouter()
 
 MENU_MAX_CHARS = 200_000  # Un menú con su receta y sin fotos cabe de sobra.
 LINK_DAYS = 14
+CURSOR_MARGIN_SECONDS = 30
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
@@ -76,7 +78,9 @@ def listar_menus(
     if desde is not None:
         stmt = stmt.where(Menu.updated_at > as_utc(desde))
     menus = session.scalars(stmt.order_by(Menu.updated_at)).all()
-    return {"menus": [_menu_out(menu) for menu in menus], "ahora": utc_now().isoformat(), "hogar_id": household_id}
+    # El cursor va con margen: un cambio guardado con hora anterior pero confirmado después no se pierde.
+    cursor = utc_now() - timedelta(seconds=CURSOR_MARGIN_SECONDS)
+    return {"menus": [_menu_out(menu) for menu in menus], "ahora": cursor.isoformat(), "hogar_id": household_id}
 
 
 @router.put("/menus/{menu_id}")
@@ -100,6 +104,7 @@ def guardar_menu(
     menu.kind = kind
     menu.data = data
     menu.deleted = False
+    menu.deleted_at = None
     menu.updated_at = utc_now()
     session.commit()
     return _menu_out(menu)
@@ -110,10 +115,49 @@ def borrar_menu(menu_id: str, request: Request, session: Session = Depends(get_s
     clerk_id = require_clerk_id(request)
     _, household_id = _active_household(clerk_id, session)
     menu = _live_menu(household_id, menu_id, session)
-    if menu is None:
+    if menu is None or menu.deleted:
         raise HTTPException(status_code=404, detail="No encontrado.")
-    # Borrado lógico: los demás teléfonos necesitan saber que se fue.
+    # Va a la papelera: los demás teléfonos lo quitan, y se puede recuperar 7 días (ver papelera.py).
+    ahora = utc_now()
     menu.deleted = True
+    menu.deleted_at = ahora
+    menu.updated_at = ahora
+    session.commit()
+    return _menu_out(menu)
+
+
+@router.get("/menus/papelera")
+def ver_papelera(request: Request, session: Session = Depends(get_session)) -> dict:
+    clerk_id = require_clerk_id(request)
+    _, household_id = _active_household(clerk_id, session)
+    session.commit()
+    menus = session.scalars(
+        select(Menu)
+        .where(Menu.household_id == household_id, Menu.deleted.is_(True), Menu.deleted_at >= fecha_limite())
+        .order_by(Menu.deleted_at.desc())
+    ).all()
+    salida = []
+    for menu in menus:
+        vence = as_utc(menu.deleted_at) + timedelta(days=DIAS_EN_PAPELERA)
+        salida.append({
+            "id": menu.id,
+            "name": json.loads(menu.data).get("name", ""),
+            "kind": menu.kind,
+            "deleted_at": as_utc(menu.deleted_at).isoformat(),
+            "vence_at": vence.isoformat(),
+        })
+    return {"menus": salida, "dias": DIAS_EN_PAPELERA}
+
+
+@router.post("/menus/{menu_id}/restaurar")
+def restaurar_menu(menu_id: str, request: Request, session: Session = Depends(get_session)) -> dict:
+    clerk_id = require_clerk_id(request)
+    _, household_id = _active_household(clerk_id, session)
+    menu = _live_menu(household_id, menu_id, session)
+    if menu is None or not menu.deleted or menu.deleted_at is None or as_utc(menu.deleted_at) < fecha_limite():
+        raise HTTPException(status_code=404, detail="Ese menú ya no está en la papelera.")
+    menu.deleted = False
+    menu.deleted_at = None
     menu.updated_at = utc_now()
     session.commit()
     return _menu_out(menu)
