@@ -5,6 +5,7 @@ import logging
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from urllib.parse import unquote
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -90,21 +91,10 @@ def _storage_error(exc: storage.StorageNotConfigured) -> HTTPException:
     return HTTPException(status_code=503, detail=str(exc))
 
 
-@app.post("/fotos", status_code=201)
-def subir_foto(
-    request: Request,
-    archivo: UploadFile = File(...),
-    session: Session = Depends(get_session),
-) -> dict:
-    clerk_id = require_clerk_id(request)
-    user = current_user(clerk_id, session)
-    household_id = ensure_household(user, session)
-
-    content_type = (archivo.content_type or "").lower()
+def _guardar_foto(session: Session, household_id: str, data: bytes, content_type: str, nombre: str) -> dict:
     extension = PHOTO_TYPES.get(content_type)
     if extension is None:
         raise HTTPException(status_code=415, detail="Solo se aceptan fotos JPG, PNG o WebP.")
-    data = archivo.file.read(PHOTO_MAX_BYTES + 1)
     if len(data) > PHOTO_MAX_BYTES:
         raise HTTPException(status_code=413, detail="La foto pasa de 5 MB.")
     if not data:
@@ -121,13 +111,38 @@ def subir_foto(
         MenuPhoto(
             household_id=household_id,
             key=key,
-            name=(archivo.filename or "")[:200],
+            name=nombre[:200],
             content_type=content_type,
             size=len(data),
         )
     )
     session.commit()
     return {"key": key, "url": url, "household_id": household_id}
+
+
+@app.post("/fotos", status_code=201)
+def subir_foto(
+    request: Request,
+    archivo: UploadFile = File(...),
+    session: Session = Depends(get_session),
+) -> dict:
+    clerk_id = require_clerk_id(request)
+    user = current_user(clerk_id, session)
+    household_id = ensure_household(user, session)
+    data = archivo.file.read(PHOTO_MAX_BYTES + 1)
+    return _guardar_foto(session, household_id, data, (archivo.content_type or "").lower(), archivo.filename or "")
+
+
+@app.post("/fotos/subida", status_code=201)
+async def subir_foto_cruda(request: Request, session: Session = Depends(get_session)) -> dict:
+    # La app envía los bytes tal cual (sin multipart). El nombre va en X-Nombre, codificado en URL.
+    clerk_id = require_clerk_id(request)
+    user = current_user(clerk_id, session)
+    household_id = ensure_household(user, session)
+    content_type = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+    nombre = unquote(request.headers.get("x-nombre") or "")
+    data = await request.body()
+    return _guardar_foto(session, household_id, data[: PHOTO_MAX_BYTES + 1], content_type, nombre)
 
 
 @app.get("/fotos/{hogar_id}/{nombre}")

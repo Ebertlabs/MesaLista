@@ -96,3 +96,24 @@ def test_subir_sin_configuracion_de_r2_responde_503(client, monkeypatch):
     monkeypatch.delenv("R2_ACCOUNT_ID", raising=False)
     response = _subir(client, "usuario_foto_6")
     assert response.status_code == 503
+
+
+def test_subida_cruda_guarda_la_foto_en_el_hogar(client, fake_r2):
+    response = client.post(
+        "/fotos/subida",
+        headers={"X-Dev-User": "usuario_foto_cruda", "Content-Type": "image/jpeg", "X-Nombre": "mi%20foto.jpg"},
+        content=JPEG,
+    )
+    assert response.status_code == 201
+    body = response.json()
+    assert body["key"].startswith(body["household_id"] + "/")
+    assert body["key"] in fake_r2.objects
+
+
+def test_subida_cruda_rechaza_tipo_no_permitido(client, fake_r2):
+    response = client.post(
+        "/fotos/subida",
+        headers={"X-Dev-User": "usuario_foto_cruda", "Content-Type": "video/mp4"},
+        content=JPEG,
+    )
+    assert response.status_code == 415

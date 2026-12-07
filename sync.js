@@ -57,9 +57,12 @@
       if (media.key) continue;
       const blob = store().getBlob(media.id);
       if (!blob || !IMAGE_TYPES.has(blob.type)) continue;
-      const form = new FormData();
-      form.append('archivo', blob, media.name || 'foto.jpg');
-      const response = await api().apiFetch('/fotos', { method: 'POST', body: form });
+      // Bytes directos (sin multipart): el tipo va en Content-Type y el nombre en X-Nombre.
+      const response = await api().apiFetch('/fotos/subida', {
+        method: 'POST',
+        headers: { 'Content-Type': blob.type, 'X-Nombre': encodeURIComponent(media.name || 'foto.jpg') },
+        body: blob,
+      });
       media.key = response.key;
       changed = true;
     }
