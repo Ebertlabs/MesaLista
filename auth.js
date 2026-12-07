@@ -122,10 +122,14 @@
 
     if (!response.ok) {
       const payload = await response.json().catch(() => null);
+      // Errores de validación: se indica el campo y la ruta, para saber qué petición falló.
       const detail = typeof payload?.detail === 'string'
         ? payload.detail
         : Array.isArray(payload?.detail)
-          ? payload.detail.map((item) => item?.msg).filter(Boolean).join('. ')
+          ? payload.detail.map((item) => {
+            const campo = Array.isArray(item?.loc) ? item.loc.filter((parte) => parte !== 'body').join('.') : '';
+            return [item?.msg, campo && `(${campo})`].filter(Boolean).join(' ');
+          }).join('. ') + ` [${options.method ?? 'GET'} ${path}]`
           : '';
       const error = new Error(detail || `La API respondió ${response.status}.`);
       error.status = response.status;
